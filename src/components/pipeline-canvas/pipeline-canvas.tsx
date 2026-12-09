@@ -137,7 +137,9 @@ function PipelineCanvasInner() {
 
   useEffect(() => {
     if (layoutVersion > 0) {
-      void fitView();
+      requestAnimationFrame(() => {
+        void fitView({ padding: 0.2, duration: 300 });
+      });
     }
   }, [layoutVersion, fitView]);
 

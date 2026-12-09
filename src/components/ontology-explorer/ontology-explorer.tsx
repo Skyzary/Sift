@@ -35,17 +35,19 @@ function OntologyExplorerInner() {
   const search = useOntologyStore((s) => s.search);
   const focusObject = useOntologyStore((s) => s.focusObject);
 
+  useEffect(() => {
+    if (layoutVersion > 0) {
+      requestAnimationFrame(() => {
+        void fitView({ padding: 0.2, duration: 300 });
+      });
+    }
+  }, [layoutVersion, fitView]);
+
   const [selectedType, setSelectedType] = useState("");
   const [query, setQuery] = useState("");
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeType = selectedType || objectTypes[0]?.name || "";
-
-  useEffect(() => {
-    if (layoutVersion > 0) {
-      void fitView();
-    }
-  }, [layoutVersion, fitView]);
 
   useEffect(() => {
     return () => {

@@ -6,7 +6,7 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import { create } from "zustand";
-import { computeLayeredLayout, type LayoutOptions } from "@/engine/layout";
+import { computeRadialLayout } from "@/engine/layout";
 import { getActionService, getOntologyService } from "@/services";
 import type {
   ObjectInstance,
@@ -27,11 +27,6 @@ export type OntologyFlowNode = Node<ObjectInstanceNodeData>;
 function instanceNodeId(typeName: string, primaryKey: string): string {
   return `${typeName}:${primaryKey}`;
 }
-
-const ONTOLOGY_LAYOUT_OPTIONS: LayoutOptions = {
-  horizontalGap: 320,
-  verticalGap: 110,
-};
 
 let searchRequestId = 0;
 let ontologyRequestId = 0;
@@ -108,7 +103,7 @@ function mergeNeighboursIntoGraph(
   const nextNodes = Array.from(nodeMap.values());
   return {
     nodes: topologyChanged
-      ? computeLayeredLayout(nextNodes, nextEdges, ONTOLOGY_LAYOUT_OPTIONS)
+      ? computeRadialLayout(nextNodes, nextEdges)
       : nextNodes,
     edges: nextEdges,
     topologyChanged,
@@ -575,11 +570,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     if (nodes.length === 0) {
       return;
     }
-    const nextNodes = computeLayeredLayout(
-      nodes,
-      edges,
-      ONTOLOGY_LAYOUT_OPTIONS,
-    );
+    const nextNodes = computeRadialLayout(nodes, edges);
     if (nextNodes === nodes) {
       set({ layoutVersion: layoutVersion + 1 });
       return;

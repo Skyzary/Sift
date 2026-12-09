@@ -13,6 +13,7 @@ export interface LayoutOptions {
   verticalGap?: number;
   startX?: number;
   startY?: number;
+  maxPerColumn?: number;
 }
 
 /**
@@ -33,6 +34,7 @@ export function computeLayeredLayout<N extends LayoutNode>(
   const verticalGap = opts.verticalGap ?? 140;
   const startX = opts.startX ?? 60;
   const startY = opts.startY ?? 60;
+  const maxPerColumn = Math.max(1, opts.maxPerColumn ?? 6);
 
   const nodeIds = new Set(nodes.map((n) => n.id));
   const rawChildren = new Map<string, string[]>();
@@ -148,7 +150,7 @@ export function computeLayeredLayout<N extends LayoutNode>(
   const sortedLayerKeys = Array.from(layers.keys()).sort((a, b) => a - b);
   let maxRows = 1;
   for (const key of sortedLayerKeys) {
-    const len = layers.get(key)!.length;
+    const len = Math.min(layers.get(key)!.length, maxPerColumn);
     if (len > maxRows) {
       maxRows = len;
     }
@@ -157,6 +159,7 @@ export function computeLayeredLayout<N extends LayoutNode>(
 
   const yById = new Map<string, number>();
   const posById = new Map<string, { x: number; y: number }>();
+  let xCursor = startX;
 
   for (const layerKey of sortedLayerKeys) {
     const group = layers.get(layerKey)!;
@@ -186,14 +189,146 @@ export function computeLayeredLayout<N extends LayoutNode>(
       );
     }
 
-    const groupHeight = (group.length - 1) * verticalGap;
+    const subCols = Math.ceil(group.length / maxPerColumn);
+    const rowsInLayer = Math.min(group.length, maxPerColumn);
+    const groupHeight = (rowsInLayer - 1) * verticalGap;
     const offsetY = startY + (totalHeight - groupHeight) / 2;
 
-    group.forEach((node, rowIndex) => {
-      const x = startX + layerKey * horizontalGap;
+    group.forEach((node, idx) => {
+      const subCol = Math.floor(idx / maxPerColumn);
+      const rowIndex = idx % maxPerColumn;
+      const x = xCursor + subCol * horizontalGap;
       const y = Math.round(offsetY + rowIndex * verticalGap);
       yById.set(node.id, y);
       posById.set(node.id, { x, y });
+    });
+
+    xCursor += subCols * horizontalGap;
+  }
+
+  return nodes.map((node) => ({
+    ...node,
+    position: posById.get(node.id) ?? node.position,
+  }));
+}
+
+export interface RadialLayoutOptions {
+  centerX?: number;
+  centerY?: number;
+  ringGap?: number;
+  arcSpacing?: number;
+}
+
+/**
+ * Радиальная (концентрическая) раскладка для графа онтологии:
+ * центральный хаб в середине, соседи по BFS-кольцам с сортировкой по углу родителя.
+ */
+export function computeRadialLayout<N extends LayoutNode>(
+  nodes: N[],
+  edges: LayoutEdge[],
+  opts: RadialLayoutOptions = {},
+): N[] {
+  if (nodes.length === 0) {
+    return nodes;
+  }
+
+  const centerX = opts.centerX ?? 400;
+  const centerY = opts.centerY ?? 300;
+  const ringGap = opts.ringGap ?? 260;
+  const arcSpacing = opts.arcSpacing ?? 220;
+
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const adj = new Map<string, Set<string>>();
+  for (const n of nodes) {
+    adj.set(n.id, new Set());
+  }
+  for (const e of edges) {
+    if (!nodeIds.has(e.source) || !nodeIds.has(e.target) || e.source === e.target) {
+      continue;
+    }
+    adj.get(e.source)!.add(e.target);
+    adj.get(e.target)!.add(e.source);
+  }
+
+  // Выбираем узел с максимальной степенью связности как центр
+  let rootId = nodes[0].id;
+  let maxDeg = -1;
+  for (const n of nodes) {
+    const deg = adj.get(n.id)?.size ?? 0;
+    if (deg > maxDeg) {
+      maxDeg = deg;
+      rootId = n.id;
+    }
+  }
+
+  // BFS по неориентированному графу для разбиения на кольца
+  const depthMap = new Map<string, number>([[rootId, 0]]);
+  const parentMap = new Map<string, string>();
+  const queue: string[] = [rootId];
+  let head = 0;
+
+  while (head < queue.length) {
+    const curr = queue[head++];
+    const currDepth = depthMap.get(curr) ?? 0;
+    for (const next of adj.get(curr) ?? []) {
+      if (!depthMap.has(next)) {
+        depthMap.set(next, currDepth + 1);
+        parentMap.set(next, curr);
+        queue.push(next);
+      }
+    }
+  }
+
+  // Отдельные несвязанные компоненты — на внешнее кольцо
+  const maxConnectedDepth = Math.max(0, ...depthMap.values());
+  for (const n of nodes) {
+    if (!depthMap.has(n.id)) {
+      depthMap.set(n.id, maxConnectedDepth + 1);
+    }
+  }
+
+  const rings = new Map<number, N[]>();
+  for (const n of nodes) {
+    const d = depthMap.get(n.id) ?? 0;
+    const list = rings.get(d) ?? [];
+    list.push(n);
+    rings.set(d, list);
+  }
+
+  const angleById = new Map<string, number>();
+  const posById = new Map<string, { x: number; y: number }>();
+  let currentRadius = 0;
+
+  const sortedRings = Array.from(rings.keys()).sort((a, b) => a - b);
+  for (const ringDepth of sortedRings) {
+    const group = rings.get(ringDepth)!;
+    if (ringDepth === 0) {
+      for (const n of group) {
+        angleById.set(n.id, 0);
+        posById.set(n.id, { x: centerX, y: centerY });
+      }
+      continue;
+    }
+
+    // Сортируем кольцо по углу родителя, чтобы рёбра не перекрещивались
+    group.sort((a, b) => {
+      const pa = parentMap.get(a.id);
+      const pb = parentMap.get(b.id);
+      const angA = pa ? (angleById.get(pa) ?? 0) : 0;
+      const angB = pb ? (angleById.get(pb) ?? 0) : 0;
+      return angA - angB;
+    });
+
+    const minRadiusForCount = (group.length * arcSpacing) / (2 * Math.PI);
+    currentRadius = Math.max(currentRadius + ringGap, minRadiusForCount);
+
+    group.forEach((n, idx) => {
+      const angle = (2 * Math.PI * idx) / group.length - Math.PI / 2;
+      angleById.set(n.id, angle);
+      posById.set(n.id, {
+        x: Math.round(centerX + currentRadius * Math.cos(angle)),
+        y: Math.round(centerY + currentRadius * Math.sin(angle)),
+      });
     });
   }
 
