@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ExportFormat } from "@/services/export-service";
 import { getNodeDefinition } from "@/store/node-meta";
 import { usePipelineStore } from "@/store/use-pipeline-store";
 import styles from "./preview-panel.module.css";
@@ -41,6 +42,8 @@ export function PreviewPanel() {
   const previewOutput = usePipelineStore((s) => s.previewOutput);
   const setPreviewOutput = usePipelineStore((s) => s.setPreviewOutput);
   const isLoadingPreview = usePipelineStore((s) => s.isLoadingPreview);
+  const isExporting = usePipelineStore((s) => s.isExporting);
+  const exportSelected = usePipelineStore((s) => s.exportSelected);
   const error = usePipelineStore((s) => s.error);
 
   const tableWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -158,6 +161,25 @@ export function PreviewPanel() {
               SQL
             </button>
           )}
+
+          <select
+            className={styles.exportSelect}
+            value=""
+            disabled={isExporting || isLoadingPreview}
+            aria-label="Экспорт результата"
+            onChange={(e) => {
+              const fmt = e.target.value as ExportFormat | "";
+              if (fmt) {
+                void exportSelected(fmt);
+              }
+            }}
+          >
+            <option value="">{isExporting ? "Экспорт..." : "Экспорт ▾"}</option>
+            <option value="csv">CSV (.csv)</option>
+            <option value="parquet">Parquet (.parquet)</option>
+            <option value="json">JSON (.json)</option>
+            <option value="duckdb">DuckDB (.duckdb)</option>
+          </select>
         </div>
       </div>
 

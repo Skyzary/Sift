@@ -2,22 +2,34 @@ import { useEffect, useRef, type ChangeEvent } from "react";
 import InspectorPanel from "@/components/inspector-panel/inspector-panel";
 import PipelineCanvas from "@/components/pipeline-canvas/pipeline-canvas";
 import PreviewPanel from "@/components/preview-panel/preview-panel";
+import { startAutosave } from "@/store/persistence";
 import { usePipelineStore } from "@/store/use-pipeline-store";
 import styles from "./App.module.css";
 
 export function App() {
   const importSourceFile = usePipelineStore((s) => s.importSourceFile);
-  const restoreSources = usePipelineStore((s) => s.restoreSources);
+  const restoreProject = usePipelineStore((s) => s.restoreProject);
+  const exportProjectFile = usePipelineStore((s) => s.exportProjectFile);
+  const importProjectFile = usePipelineStore((s) => s.importProjectFile);
   const hasRestoredRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const projectInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (hasRestoredRef.current) {
       return;
     }
     hasRestoredRef.current = true;
-    void restoreSources();
-  }, [restoreSources]);
+    void restoreProject()
+      .then((ok) => {
+        if (ok) {
+          startAutosave();
+        }
+      })
+      .catch(() => {
+        // Error is already captured in store state; skip autosave to avoid overwriting stored graph.
+      });
+  }, [restoreProject]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
@@ -27,27 +39,67 @@ export function App() {
     e.target.value = "";
   };
 
+  const handleProjectImport = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      void file
+        .text()
+        .then((text) => importProjectFile(text))
+        .catch((error: unknown) => {
+          usePipelineStore.setState({
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+    }
+    e.target.value = "";
+  };
+
   return (
     <div className={styles.app}>
       <header className={styles.header}>
         <span className={styles.brand}>Sift</span>
-        <button
-          type="button"
-          className={styles.importButton}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          Импорт файла
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept=".csv,.json,.parquet"
-          className={styles.fileInput}
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={handleFileChange}
-        />
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={exportProjectFile}
+          >
+            Сохранить проект (.json)
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => projectInputRef.current?.click()}
+          >
+            Открыть проект
+          </button>
+          <input
+            ref={projectInputRef}
+            type="file"
+            accept=".json"
+            className={styles.fileInput}
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={handleProjectImport}
+          />
+          <button
+            type="button"
+            className={styles.importButton}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Импорт файла
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept=".csv,.json,.parquet"
+            className={styles.fileInput}
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={handleFileChange}
+          />
+        </div>
       </header>
 
       <div className={styles.workspace}>
