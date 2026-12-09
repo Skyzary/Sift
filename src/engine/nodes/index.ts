@@ -2,12 +2,14 @@ import type { NodeKind, PipelineNodeData } from "../types";
 import { aggregateNodeDef } from "./aggregate";
 import { castNodeDef } from "./cast";
 import { cleanNodeDef } from "./clean";
+import { customJsNodeDef } from "./custom-js";
 import { customSqlNodeDef } from "./custom-sql";
 import { deduplicateNodeDef } from "./deduplicate";
 import { filterNodeDef } from "./filter";
 import { formulaNodeDef } from "./formula";
 import { fuzzyNodeDef } from "./fuzzy";
 import { geoNodeDef } from "./geo";
+import { healthCheckNodeDef } from "./health-check";
 import { joinNodeDef } from "./join";
 import { jsonNodeDef } from "./json";
 import { pivotNodeDef } from "./pivot";
@@ -52,6 +54,8 @@ export const NODE_REGISTRY: NodeRegistry = {
   timeseries: timeseriesNodeDef,
   geo: geoNodeDef,
   customSql: customSqlNodeDef,
+  customJs: customJsNodeDef,
+  healthCheck: healthCheckNodeDef,
 };
 
 export function getNodeDefinition<K extends NodeKind>(

@@ -1,4 +1,6 @@
+import { resolveExecutionOrder } from "@/engine/dag";
 import DuckDBWorker from "@/engine/duckdb-worker";
+import { runJsInWorker, type JsRunner } from "@/engine/js-runner";
 import { getNodeDefinition } from "@/engine/nodes";
 import { resolveInputColumns as resolvePipelineInputColumns } from "@/engine/resolve-input-columns";
 import { compilePipelineToSql } from "@/engine/sql-compiler";
@@ -21,11 +23,135 @@ export class PipelineQueryError extends Error {
   }
 }
 
-export class PipelineService {
-  private readonly duckDB: DuckDBWorker;
+export type DuckQueryAdapter = Pick<
+  DuckDBWorker,
+  "query" | "registerFileText"
+>;
 
-  constructor(duckDB: DuckDBWorker) {
+const MAX_JS_ROWS = 200_000;
+
+function normalizeJsValue(value: unknown): unknown {
+  if (typeof value === "bigint") {
+    const num = Number(value);
+    return Number.isSafeInteger(num) ? num : value.toString();
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (Array.isArray(value)) {
+    return value.map(normalizeJsValue);
+  }
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = normalizeJsValue(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+export class PipelineService {
+  private readonly duckDB: DuckQueryAdapter;
+  private readonly jsRunner: JsRunner;
+  private readonly jsCache = new Map<
+    string,
+    { key: string; fileName: string }
+  >();
+
+  constructor(duckDB: DuckQueryAdapter, jsRunner: JsRunner = runJsInWorker) {
     this.duckDB = duckDB;
+    this.jsRunner = jsRunner;
+  }
+
+  /**
+   * Материализует все customJs-ноды в цепочке до targetId и возвращает карту nodeId -> virtualFileName.
+   */
+  async materializeForTarget(
+    nodes: GraphNode[],
+    edges: GraphEdge[],
+    targetId: string,
+    schemaCache?: Map<string, ColumnSchema[]>,
+  ): Promise<Map<string, string>> {
+    const ordered = resolveExecutionOrder(nodes, edges, targetId);
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const materialized = new Map<string, string>();
+
+    for (const node of ordered) {
+      if (node.data.kind !== "customJs") {
+        continue;
+      }
+
+      const incoming = edges.find((e) => e.target === node.id);
+      if (!incoming) {
+        throw new Error(
+          `Нода "${node.data.label}": не подключён вход "in"`,
+        );
+      }
+
+      const parent = nodeMap.get(incoming.source);
+      if (!parent) {
+        throw new Error(
+          `Нода "${node.data.label}": не найден источник входа`,
+        );
+      }
+
+      const parentDef = getNodeDefinition(parent.data.kind);
+      const sourceHandle =
+        incoming.sourceHandle ?? parentDef.outputs[0] ?? "out";
+      const inputColumns = await this.resolveInputColumns(
+        nodes,
+        edges,
+        parent.id,
+        materialized,
+      );
+      const { sql: parentSql } = compilePipelineToSql(
+        nodes,
+        edges,
+        parent.id,
+        {
+          outputHandle: sourceHandle,
+          inputColumns,
+          materialized,
+        },
+      );
+
+      const cacheKey = `${parentSql}\0${node.data.code}`;
+      const cached = this.jsCache.get(node.id);
+      if (cached && cached.key === cacheKey) {
+        materialized.set(node.id, cached.fileName);
+        continue;
+      }
+
+      const rawRows = await this.duckDB.query<Record<string, unknown>>(
+        `${parentSql} LIMIT ${MAX_JS_ROWS + 1}`,
+      );
+      if (rawRows.length > MAX_JS_ROWS) {
+        throw new Error(
+          `Превышен лимит в ${MAX_JS_ROWS} строк для JS-ноды "${node.data.label}"`,
+        );
+      }
+
+      const normalized = rawRows.map(
+        (r) => normalizeJsValue(r) as Record<string, unknown>,
+      );
+      const resultRows = await this.jsRunner(node.data.code, normalized);
+
+      let fileName = "";
+      if (resultRows.length > 0) {
+        const safeId = node.id.replace(/[^a-zA-Z0-9_-]/g, "_");
+        fileName = `__sift_js_${safeId}.json`;
+        await this.duckDB.registerFileText(
+          fileName,
+          JSON.stringify(resultRows),
+        );
+      }
+
+      this.jsCache.set(node.id, { key: cacheKey, fileName });
+      materialized.set(node.id, fileName);
+    }
+
+    return materialized;
   }
 
   /**
@@ -59,16 +185,23 @@ export class PipelineService {
     schemaCache?: Map<string, ColumnSchema[]>,
   ): Promise<NodePreviewResult<T>> {
     const cache = schemaCache ?? new Map<string, ColumnSchema[]>();
+    const materialized = await this.materializeForTarget(
+      nodes,
+      edges,
+      targetNodeId,
+      cache,
+    );
     const inputColumns = await this.resolveInputColumns(
       nodes,
       edges,
       targetNodeId,
-      undefined,
+      materialized,
       cache,
     );
     const { sql } = compilePipelineToSql(nodes, edges, targetNodeId, {
       outputHandle,
       inputColumns,
+      materialized,
     });
     const safeLimit = Number.isFinite(limit)
       ? Math.max(0, Math.floor(limit))
@@ -136,16 +269,23 @@ export class PipelineService {
           }
 
           try {
+            const materialized = await this.materializeForTarget(
+              nodes,
+              edges,
+              parent.id,
+              cache,
+            );
             const inputColumns = await this.resolveInputColumns(
               nodes,
               edges,
               parent.id,
-              undefined,
+              materialized,
               cache,
             );
             const { sql } = compilePipelineToSql(nodes, edges, parent.id, {
               outputHandle: sourceHandle,
               inputColumns,
+              materialized,
             });
             const schema = await this.duckDB.query<ColumnSchema>(
               `DESCRIBE ${sql}`,

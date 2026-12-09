@@ -4,12 +4,14 @@ import type { ColumnSchema } from "@/services/dataset-service";
 import { AggregateForm } from "./aggregate-form";
 import { CastForm } from "./cast-form";
 import { CleanForm } from "./clean-form";
+import { CustomJsForm } from "./custom-js-form";
 import { CustomSqlForm } from "./custom-sql-form";
 import { DeduplicateForm } from "./deduplicate-form";
 import { FilterForm } from "./filter-form";
 import { FormulaForm } from "./formula-form";
 import { FuzzyForm } from "./fuzzy-form";
 import { GeoForm } from "./geo-form";
+import { HealthCheckForm } from "./health-check-form";
 import { JoinForm } from "./join-form";
 import { JsonForm } from "./json-form";
 import { PivotForm } from "./pivot-form";
@@ -49,4 +51,6 @@ export const FORM_REGISTRY: FormRegistry = {
   timeseries: TimeSeriesForm,
   geo: GeoForm,
   customSql: CustomSqlForm,
+  customJs: CustomJsForm,
+  healthCheck: HealthCheckForm,
 };

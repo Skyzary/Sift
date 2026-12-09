@@ -280,6 +280,35 @@ export interface CustomSqlNodeData extends Record<string, unknown> {
   sql: string;
 }
 
+export interface CustomJsNodeData extends Record<string, unknown> {
+  kind: "customJs";
+  label: string;
+  code: string;
+}
+
+export type HealthRuleType =
+  | "not_null"
+  | "unique"
+  | "regex"
+  | "range"
+  | "one_of";
+
+export interface HealthRule {
+  id: string;
+  column: string;
+  rule: HealthRuleType;
+  pattern: string;
+  min: string;
+  max: string;
+  values: string;
+}
+
+export interface HealthCheckNodeData extends Record<string, unknown> {
+  kind: "healthCheck";
+  label: string;
+  rules: HealthRule[];
+}
+
 export type PipelineNodeData =
   | SourceNodeData
   | FilterNodeData
@@ -298,7 +327,9 @@ export type PipelineNodeData =
   | TimeSeriesNodeData
   | FuzzyNodeData
   | GeoNodeData
-  | CustomSqlNodeData;
+  | CustomSqlNodeData
+  | CustomJsNodeData
+  | HealthCheckNodeData;
 
 export interface GraphNode {
   id: string;

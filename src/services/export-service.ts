@@ -63,14 +63,21 @@ export class ExportService {
     format: ExportFormat,
     outputHandle?: string,
   ): Promise<{ fileName: string; blob: Blob }> {
-    const inputColumns = await this.pipelineService.resolveInputColumns(
+    const materialized = await this.pipelineService.materializeForTarget(
       nodes,
       edges,
       nodeId,
     );
+    const inputColumns = await this.pipelineService.resolveInputColumns(
+      nodes,
+      edges,
+      nodeId,
+      materialized,
+    );
     const { sql } = compilePipelineToSql(nodes, edges, nodeId, {
       outputHandle,
       inputColumns,
+      materialized,
     });
 
     const ts = Date.now();
