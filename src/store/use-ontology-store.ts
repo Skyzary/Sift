@@ -288,7 +288,10 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       });
 
       set({
-        nodes: Array.from(nodeMap.values()),
+        nodes: computeLayeredLayout(Array.from(nodeMap.values()), nextEdges, {
+          horizontalGap: 320,
+          verticalGap: 110,
+        }),
         edges: nextEdges,
         loading: false,
       });
