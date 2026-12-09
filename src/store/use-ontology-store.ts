@@ -12,6 +12,7 @@ import type {
   ObjectInstance,
   ObjectTypeMeta,
   SearchAroundGroup,
+  SearchAroundOptions,
 } from "@/services/ontology-service";
 import type { AuditLogEntry } from "@/storage/project-db";
 import { downloadBlob } from "@/utils/download";
@@ -140,8 +141,7 @@ interface OntologyStore {
   previewSearchAround: (
     typeName: string,
     primaryKey: string,
-    query?: string,
-    limit?: number,
+    options?: SearchAroundOptions,
   ) => Promise<void>;
   addNeighboursToGraph: (
     centerType: string,
@@ -323,7 +323,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     }
   },
 
-  previewSearchAround: async (typeName, primaryKey, query = "", limit = 10) => {
+  previewSearchAround: async (typeName, primaryKey, options) => {
     const reqId = ++searchAroundRequestId;
     set({
       searchAroundLoading: true,
@@ -335,7 +335,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       const groups = await getOntologyService().searchAround(
         typeName,
         primaryKey,
-        { query, limit },
+        options,
       );
       if (reqId !== searchAroundRequestId) {
         return;

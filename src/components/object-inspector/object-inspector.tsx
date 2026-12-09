@@ -3,6 +3,8 @@ import type {
   ObjectInstance,
   ObjectTypeMeta,
   SearchAroundGroup,
+  SearchAroundOperator,
+  SearchAroundOptions,
 } from "@/services/ontology-service";
 import { useOntologyStore } from "@/store/use-ontology-store";
 import styles from "./object-inspector.module.css";
@@ -19,8 +21,7 @@ interface InspectorBodyProps {
   previewSearchAround: (
     typeName: string,
     primaryKey: string,
-    query?: string,
-    limit?: number,
+    options?: SearchAroundOptions,
   ) => Promise<void>;
   addNeighboursToGraph: (
     centerType: string,
@@ -60,6 +61,10 @@ function ObjectInspectorBody({
   const [drafts, setDrafts] = useState<Record<string, string>>(
     () => selectedObject.properties,
   );
+  const [aroundTargetType, setAroundTargetType] = useState("");
+  const [aroundProperty, setAroundProperty] = useState("");
+  const [aroundOperator, setAroundOperator] =
+    useState<SearchAroundOperator>("contains");
   const [aroundQuery, setAroundQuery] = useState("");
   const [aroundLimit, setAroundLimit] = useState(10);
 
@@ -77,12 +82,40 @@ function ObjectInspectorBody({
   const pkColumn = currentMeta?.primaryKey;
   const effectiveTargetType = targetType || objectTypes[0]?.name || "";
 
+  const availableProperties = Array.from(
+    new Set(
+      (aroundTargetType
+        ? objectTypes.filter((ot) => ot.name === aroundTargetType)
+        : objectTypes
+      ).flatMap((ot) => ot.properties),
+    ),
+  );
+
+  const valueSuggestions = Array.from(
+    new Set(
+      searchAroundPreview.flatMap((g) =>
+        g.objects.flatMap((obj) =>
+          aroundProperty
+            ? [obj.properties[aroundProperty] ?? ""]
+            : [obj.title, ...Object.values(obj.properties)],
+        ),
+      ),
+    ),
+  )
+    .filter(Boolean)
+    .slice(0, 50);
+
   const runSearchAround = () => {
     void previewSearchAround(
       selectedObject.typeName,
       selectedObject.primaryKey,
-      aroundQuery,
-      aroundLimit,
+      {
+        targetType: aroundTargetType || undefined,
+        property: aroundProperty || undefined,
+        operator: aroundOperator,
+        query: aroundQuery,
+        limit: aroundLimit,
+      },
     );
   };
 
@@ -96,11 +129,58 @@ function ObjectInspectorBody({
       <div className={styles.body}>
         <div className={styles.sectionTitle}>Search Around (умный поиск связей)</div>
         <div className={styles.propCard}>
+          <select
+            className={styles.input}
+            aria-label="Тип связанного объекта"
+            value={aroundTargetType}
+            onChange={(e) => {
+              setAroundTargetType(e.target.value);
+              setAroundProperty("");
+            }}
+          >
+            <option value="">Все типы объектов</option>
+            {objectTypes.map((ot) => (
+              <option key={ot.name} value={ot.name}>
+                {ot.name}
+              </option>
+            ))}
+          </select>
+
+          <div className={styles.propRow}>
+            <select
+              className={styles.input}
+              aria-label="Поле фильтрации"
+              value={aroundProperty}
+              onChange={(e) => setAroundProperty(e.target.value)}
+            >
+              <option value="">Любое поле</option>
+              {availableProperties.map((prop) => (
+                <option key={prop} value={prop}>
+                  {prop}
+                </option>
+              ))}
+            </select>
+            <select
+              className={styles.input}
+              aria-label="Условие фильтрации"
+              value={aroundOperator}
+              onChange={(e) =>
+                setAroundOperator(e.target.value as SearchAroundOperator)
+              }
+            >
+              <option value="contains">содержит</option>
+              <option value="equals">равно</option>
+              <option value="starts_with">начинается с</option>
+              <option value="not_equals">не равно</option>
+            </select>
+          </div>
+
           <div className={styles.propRow}>
             <input
               className={styles.input}
               aria-label="Фильтр связей"
-              placeholder="Фильтр (город, имя, ключ)..."
+              list="search-around-values"
+              placeholder="Значение (или выберите из списка)..."
               value={aroundQuery}
               onChange={(e) => setAroundQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -109,6 +189,11 @@ function ObjectInspectorBody({
                 }
               }}
             />
+            <datalist id="search-around-values">
+              {valueSuggestions.map((val) => (
+                <option key={val} value={val} />
+              ))}
+            </datalist>
             <select
               className={styles.limitSelect}
               value={aroundLimit}

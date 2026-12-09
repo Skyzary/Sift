@@ -45,7 +45,16 @@ export interface SearchAroundGroup {
   objects: ObjectInstance[];
 }
 
+export type SearchAroundOperator =
+  | "contains"
+  | "equals"
+  | "starts_with"
+  | "not_equals";
+
 export interface SearchAroundOptions {
+  targetType?: string;
+  property?: string;
+  operator?: SearchAroundOperator;
   query?: string;
   limit?: number;
 }
@@ -465,6 +474,9 @@ export class OntologyService {
     const limit = Number.isFinite(rawLimit)
       ? Math.min(MAX_SEARCH_AROUND_LIMIT, Math.max(1, Math.floor(rawLimit)))
       : 50;
+    const targetTypeFilter = (options?.targetType ?? "").trim();
+    const propertyFilter = (options?.property ?? "").trim();
+    const operator: SearchAroundOperator = options?.operator ?? "contains";
     const normalizedQuery = (options?.query ?? "").trim().toLowerCase();
 
     const overridesCache = new Map<
@@ -482,18 +494,35 @@ export class OntologyService {
       return cached;
     };
 
+    const matchesValue = (rawVal: string): boolean => {
+      const val = rawVal.toLowerCase();
+      switch (operator) {
+        case "equals":
+          return val === normalizedQuery;
+        case "starts_with":
+          return val.startsWith(normalizedQuery);
+        case "not_equals":
+          return val !== normalizedQuery;
+        case "contains":
+        default:
+          return val.includes(normalizedQuery);
+      }
+    };
+
     const filterAndSlice = (
       rawObjects: ObjectInstance[],
     ): { totalCount: number; objects: ObjectInstance[] } => {
       const matched = normalizedQuery
-        ? rawObjects.filter(
-            (obj) =>
-              obj.title.toLowerCase().includes(normalizedQuery) ||
-              obj.primaryKey.toLowerCase().includes(normalizedQuery) ||
-              Object.values(obj.properties).some((v) =>
-                v.toLowerCase().includes(normalizedQuery),
-              ),
-          )
+        ? rawObjects.filter((obj) => {
+            if (propertyFilter) {
+              return matchesValue(obj.properties[propertyFilter] ?? "");
+            }
+            return (
+              matchesValue(obj.title) ||
+              matchesValue(obj.primaryKey) ||
+              Object.values(obj.properties).some((v) => matchesValue(v))
+            );
+          })
         : rawObjects;
       return {
         totalCount: matched.length,
@@ -710,7 +739,9 @@ export class OntologyService {
       }
     }
 
-    return groups;
+    return targetTypeFilter
+      ? groups.filter((g) => g.typeName === targetTypeFilter)
+      : groups;
   }
 
   async exportOntologyDuckDb(
