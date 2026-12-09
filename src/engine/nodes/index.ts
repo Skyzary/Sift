@@ -5,6 +5,7 @@ import { cleanNodeDef } from "./clean";
 import { deduplicateNodeDef } from "./deduplicate";
 import { filterNodeDef } from "./filter";
 import { formulaNodeDef } from "./formula";
+import { joinNodeDef } from "./join";
 import { selectNodeDef } from "./select";
 import { sourceNodeDef } from "./source";
 import type {
@@ -14,6 +15,7 @@ import type {
   NodeDefinition,
   NodeRegistry,
 } from "./types";
+import { unionNodeDef } from "./union";
 
 export type {
   AnyNodeDefinition,
@@ -32,6 +34,8 @@ export const NODE_REGISTRY: NodeRegistry = {
   formula: formulaNodeDef,
   deduplicate: deduplicateNodeDef,
   aggregate: aggregateNodeDef,
+  join: joinNodeDef,
+  union: unionNodeDef,
 };
 
 export function getNodeDefinition<K extends NodeKind>(

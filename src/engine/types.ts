@@ -127,6 +127,28 @@ export interface AggregateNodeData extends Record<string, unknown> {
   aggregations: AggregationSpec[];
 }
 
+export type JoinType = "INNER" | "LEFT" | "RIGHT" | "FULL" | "SEMI" | "ANTI";
+
+export interface JoinKeyPair {
+  id: string;
+  left: string;
+  right: string;
+}
+
+export interface JoinNodeData extends Record<string, unknown> {
+  kind: "join";
+  label: string;
+  joinType: JoinType;
+  keys: JoinKeyPair[];
+  rightSuffix: string;
+}
+
+export interface UnionNodeData extends Record<string, unknown> {
+  kind: "union";
+  label: string;
+  distinct: boolean;
+}
+
 export type PipelineNodeData =
   | SourceNodeData
   | FilterNodeData
@@ -135,7 +157,9 @@ export type PipelineNodeData =
   | CastNodeData
   | FormulaNodeData
   | DeduplicateNodeData
-  | AggregateNodeData;
+  | AggregateNodeData
+  | JoinNodeData
+  | UnionNodeData;
 
 export interface GraphNode {
   id: string;

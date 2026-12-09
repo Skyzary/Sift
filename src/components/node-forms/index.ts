@@ -7,7 +7,9 @@ import { CleanForm } from "./clean-form";
 import { DeduplicateForm } from "./deduplicate-form";
 import { FilterForm } from "./filter-form";
 import { FormulaForm } from "./formula-form";
+import { JoinForm } from "./join-form";
 import { SelectForm } from "./select-form";
+import { UnionForm } from "./union-form";
 
 export interface NodeFormProps<D extends PipelineNodeData = PipelineNodeData> {
   data: D;
@@ -29,4 +31,6 @@ export const FORM_REGISTRY: FormRegistry = {
   formula: FormulaForm,
   deduplicate: DeduplicateForm,
   aggregate: AggregateForm,
+  join: JoinForm,
+  union: UnionForm,
 };
