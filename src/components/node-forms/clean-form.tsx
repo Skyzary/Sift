@@ -17,6 +17,7 @@ export function CleanForm({ data, inputSchemas, onChange }: CleanFormProps) {
       id: makeId("rule"),
       column: columns[0]?.column_name ?? "",
       trim: true,
+      collapse_spaces: false,
       caseTransform: "none",
       coalesceValue: "",
     };
@@ -67,6 +68,17 @@ export function CleanForm({ data, inputSchemas, onChange }: CleanFormProps) {
             Убрать пробелы (TRIM)
           </label>
 
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={Boolean(rule.collapse_spaces)}
+              onChange={(e) =>
+                updateRule(rule.id, { collapse_spaces: e.target.checked })
+              }
+            />
+            Сжать повторные пробелы
+          </label>
+
           <select
             className={styles.select}
             value={rule.caseTransform}
@@ -79,6 +91,7 @@ export function CleanForm({ data, inputSchemas, onChange }: CleanFormProps) {
             <option value="none">Регистр: без изменений</option>
             <option value="lower">Нижний регистр (LOWER)</option>
             <option value="upper">Верхний регистр (UPPER)</option>
+            <option value="title">Заглавная буква (Title)</option>
           </select>
 
           <TextInput

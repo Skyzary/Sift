@@ -38,7 +38,8 @@ export interface CleanRule {
   id: string;
   column: string;
   trim: boolean;
-  caseTransform: "none" | "lower" | "upper";
+  collapse_spaces?: boolean;
+  caseTransform: "none" | "lower" | "upper" | "title";
   coalesceValue: string;
 }
 
@@ -48,7 +49,93 @@ export interface CleanNodeData extends Record<string, unknown> {
   rules: CleanRule[];
 }
 
-export type PipelineNodeData = SourceNodeData | FilterNodeData | CleanNodeData;
+export interface SelectRename {
+  id: string;
+  from: string;
+  to: string;
+}
+
+export interface SelectNodeData extends Record<string, unknown> {
+  kind: "select";
+  label: string;
+  mode: "keep" | "drop";
+  columns: string[];
+  renames: SelectRename[];
+}
+
+export type CastTargetType =
+  | "VARCHAR"
+  | "BIGINT"
+  | "DOUBLE"
+  | "DATE"
+  | "TIMESTAMP"
+  | "BOOLEAN";
+
+export interface CastRule {
+  id: string;
+  column: string;
+  type: CastTargetType;
+  tryCast: boolean;
+}
+
+export interface CastNodeData extends Record<string, unknown> {
+  kind: "cast";
+  label: string;
+  casts: CastRule[];
+}
+
+export interface FormulaField {
+  id: string;
+  name: string;
+  expression: string;
+}
+
+export interface FormulaNodeData extends Record<string, unknown> {
+  kind: "formula";
+  label: string;
+  fields: FormulaField[];
+}
+
+export interface DeduplicateNodeData extends Record<string, unknown> {
+  kind: "deduplicate";
+  label: string;
+  keys: string[];
+  orderBy: string;
+  orderDir: "ASC" | "DESC";
+}
+
+export type AggregateFn =
+  | "SUM"
+  | "AVG"
+  | "MIN"
+  | "MAX"
+  | "COUNT"
+  | "COUNT_DISTINCT"
+  | "LIST";
+
+export interface AggregationSpec {
+  id: string;
+  column: string;
+  fn: AggregateFn;
+  alias: string;
+}
+
+export interface AggregateNodeData extends Record<string, unknown> {
+  kind: "aggregate";
+  label: string;
+  groupBy: string[];
+  aggregations: AggregationSpec[];
+}
+
+export type PipelineNodeData =
+  | SourceNodeData
+  | FilterNodeData
+  | CleanNodeData
+  | SelectNodeData
+  | CastNodeData
+  | FormulaNodeData
+  | DeduplicateNodeData
+  | AggregateNodeData;
 
 export interface GraphNode {
   id: string;

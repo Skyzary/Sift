@@ -43,11 +43,17 @@ export const cleanNodeDef = defineNode<CleanNodeData>({
         expr = `TRIM(CAST(${expr} AS VARCHAR))`;
         isVarchar = true;
       }
+      if (rule.collapse_spaces) {
+        expr = `regexp_replace(CAST(${expr} AS VARCHAR), '\\s+', ' ', 'g')`;
+      }
       if (rule.caseTransform === "lower") {
         expr = `LOWER(CAST(${expr} AS VARCHAR))`;
         isVarchar = true;
       } else if (rule.caseTransform === "upper") {
         expr = `UPPER(CAST(${expr} AS VARCHAR))`;
+        isVarchar = true;
+      } else if (rule.caseTransform === "title") {
+        expr = `(UPPER(LEFT(CAST(${expr} AS VARCHAR), 1)) || LOWER(SUBSTR(CAST(${expr} AS VARCHAR), 2)))`;
         isVarchar = true;
       }
       if (rule.coalesceValue !== "") {

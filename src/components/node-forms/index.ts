@@ -1,8 +1,13 @@
 import type { ComponentType } from "react";
 import type { NodeKind, PipelineNodeData } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
+import { AggregateForm } from "./aggregate-form";
+import { CastForm } from "./cast-form";
 import { CleanForm } from "./clean-form";
+import { DeduplicateForm } from "./deduplicate-form";
 import { FilterForm } from "./filter-form";
+import { FormulaForm } from "./formula-form";
+import { SelectForm } from "./select-form";
 
 export interface NodeFormProps<D extends PipelineNodeData = PipelineNodeData> {
   data: D;
@@ -19,4 +24,9 @@ export type FormRegistry = {
 export const FORM_REGISTRY: FormRegistry = {
   filter: FilterForm,
   clean: CleanForm,
+  select: SelectForm,
+  cast: CastForm,
+  formula: FormulaForm,
+  deduplicate: DeduplicateForm,
+  aggregate: AggregateForm,
 };

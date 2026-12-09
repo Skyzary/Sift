@@ -1,6 +1,11 @@
 import type { NodeKind, PipelineNodeData } from "../types";
+import { aggregateNodeDef } from "./aggregate";
+import { castNodeDef } from "./cast";
 import { cleanNodeDef } from "./clean";
+import { deduplicateNodeDef } from "./deduplicate";
 import { filterNodeDef } from "./filter";
+import { formulaNodeDef } from "./formula";
+import { selectNodeDef } from "./select";
 import { sourceNodeDef } from "./source";
 import type {
   AnyNodeDefinition,
@@ -22,6 +27,11 @@ export const NODE_REGISTRY: NodeRegistry = {
   source: sourceNodeDef,
   filter: filterNodeDef,
   clean: cleanNodeDef,
+  select: selectNodeDef,
+  cast: castNodeDef,
+  formula: formulaNodeDef,
+  deduplicate: deduplicateNodeDef,
+  aggregate: aggregateNodeDef,
 };
 
 export function getNodeDefinition<K extends NodeKind>(
