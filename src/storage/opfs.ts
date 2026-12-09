@@ -1,4 +1,4 @@
-export class opfsStorage {
+export default class OPFSStorage {
   private rootPromise: Promise<FileSystemDirectoryHandle>;
 
   constructor() {
@@ -8,13 +8,14 @@ export class opfsStorage {
   async saveFile(
     fileName: string,
     data: string | Blob | BufferSource,
-  ): Promise<void> {
+  ): Promise<File> {
     const root = await this.rootPromise;
     const fileHandle = await root.getFileHandle(fileName, { create: true });
     const writable = await fileHandle.createWritable();
     try {
       await writable.write(data);
       await writable.close();
+      return await fileHandle.getFile();
     } catch (error) {
       await writable.abort();
       throw error;

@@ -15,7 +15,7 @@ const MANUAL_BUNDLES: duckdb.DuckDBBundles = {
   },
 };
 
-export class DuckDBWorker {
+export default class DuckDBWorker {
   private db: duckdb.AsyncDuckDB | null = null;
   private conn: duckdb.AsyncDuckDBConnection | null = null;
   private worker: Worker | null = null;
