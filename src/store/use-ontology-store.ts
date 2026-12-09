@@ -165,6 +165,7 @@ interface OntologyStore {
   loadAuditLog: () => Promise<void>;
   exportOntologyModel: () => Promise<void>;
   autoLayout: () => void;
+  clearGraph: () => void;
 }
 
 const EMPTY_ONTOLOGY_STATE = {
@@ -555,6 +556,15 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       return;
     }
     set({ nodes: nextNodes, layoutVersion: layoutVersion + 1 });
+  },
+
+  clearGraph: () => {
+    set({
+      nodes: [],
+      edges: [],
+      selectedObject: null,
+      searchAroundPreview: [],
+    });
   },
 }));
 

@@ -45,6 +45,8 @@ export function App() {
   const loadOntology = useOntologyStore((s) => s.loadOntology);
   const isOntologyEmpty = useOntologyStore((s) => s.nodes.length === 0);
   const autoLayoutOntology = useOntologyStore((s) => s.autoLayout);
+  const clearOntologyGraph = useOntologyStore((s) => s.clearGraph);
+  const ontologyNodesCount = useOntologyStore((s) => s.nodes.length);
   const resetOntology = useOntologyStore((s) => s.reset);
 
   useEffect(() => {
@@ -167,7 +169,17 @@ export function App() {
             Авто-раскладка
           </button>
           {activeView === "ontology" ? (
-            <OntologyExportButton />
+            <>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                disabled={ontologyNodesCount === 0}
+                onClick={clearOntologyGraph}
+              >
+                Очистить граф
+              </button>
+              <OntologyExportButton />
+            </>
           ) : (
             <>
               <button
