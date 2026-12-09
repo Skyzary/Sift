@@ -42,7 +42,12 @@ export type PipelineNode = Node<PipelineNodeData>;
 
 export type PipelineDataSetService = Pick<
   DataSetService,
-  "importFile" | "restoreAll" | "removeFile" | "getSchema" | "getPreview"
+  | "importFile"
+  | "restoreAll"
+  | "removeFile"
+  | "listFiles"
+  | "getSchema"
+  | "getPreview"
 >;
 
 export type PipelinePreviewService = Pick<
@@ -52,7 +57,7 @@ export type PipelinePreviewService = Pick<
 
 export type PipelineProjectService = Pick<
   ProjectService,
-  "loadGraph" | "exportProjectJson" | "parseProjectJson"
+  "loadGraph" | "exportProjectJson" | "parseProjectJson" | "clearProject"
 >;
 
 export type PipelineExportService = Pick<ExportService, "exportNode">;
@@ -97,6 +102,7 @@ export interface PipelineStore {
   exportSelected: (format: ExportFormat) => Promise<void>;
   exportProjectFile: () => void;
   importProjectFile: (text: string) => Promise<void>;
+  newProject: () => Promise<void>;
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -915,6 +921,26 @@ export const createPipelineStore = (
       } catch (error) {
         set({
           isLoadingPreview: false,
+          error: getErrorMessage(error),
+        });
+      }
+    },
+
+    newProject: async () => {
+      set({ error: null });
+      try {
+        const svc = resolveService();
+        const files = await svc.listFiles();
+        await Promise.all(files.map((name) => svc.removeFile(name)));
+        await resolveProjectService().clearProject();
+
+        set({
+          nodes: [],
+          edges: [],
+          ...EMPTY_PREVIEW_STATE,
+        });
+      } catch (error) {
+        set({
           error: getErrorMessage(error),
         });
       }

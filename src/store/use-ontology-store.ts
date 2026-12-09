@@ -60,6 +60,7 @@ interface OntologyStore {
   }) => Promise<boolean>;
   loadAuditLog: () => Promise<void>;
   exportOntologyModel: () => Promise<void>;
+  reset: () => void;
 }
 
 const EMPTY_ONTOLOGY_STATE = {
@@ -357,6 +358,19 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  },
+
+  reset: () => {
+    set({
+      objectTypes: [],
+      searchResults: [],
+      nodes: [],
+      edges: [],
+      selectedObject: null,
+      auditLog: [],
+      loading: false,
+      error: null,
+    });
   },
 }));
 

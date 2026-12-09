@@ -33,11 +33,13 @@ export function App() {
   const restoreProject = usePipelineStore((s) => s.restoreProject);
   const exportProjectFile = usePipelineStore((s) => s.exportProjectFile);
   const importProjectFile = usePipelineStore((s) => s.importProjectFile);
+  const newProject = usePipelineStore((s) => s.newProject);
   const hasRestoredRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadOntology = useOntologyStore((s) => s.loadOntology);
+  const resetOntology = useOntologyStore((s) => s.reset);
 
   useEffect(() => {
     if (hasRestoredRef.current) {
@@ -85,6 +87,18 @@ export function App() {
     e.target.value = "";
   };
 
+  const handleNewProject = () => {
+    const confirmed = window.confirm(
+      "Создать новый проект? Текущий граф, локальные файлы и журнал аудита будут очищены.",
+    );
+    if (!confirmed) {
+      return;
+    }
+    resetOntology();
+    setActiveView("pipeline");
+    void newProject();
+  };
+
   return (
     <div className={styles.app}>
       <header className={styles.header}>
@@ -117,6 +131,13 @@ export function App() {
             <OntologyExportButton />
           ) : (
             <>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={handleNewProject}
+              >
+                Новый проект
+              </button>
               <button
                 type="button"
                 className={styles.secondaryButton}

@@ -63,4 +63,12 @@ export class ProjectService {
     }
     return parsed.data;
   }
+
+  async clearProject(): Promise<void> {
+    await Promise.all([
+      projectDb.graphs.clear(),
+      projectDb.auditLog.clear(),
+      projectDb.manualLinks.clear(),
+    ]);
+  }
 }
