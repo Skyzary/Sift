@@ -2,12 +2,18 @@ import type { NodeKind, PipelineNodeData } from "../types";
 import { aggregateNodeDef } from "./aggregate";
 import { castNodeDef } from "./cast";
 import { cleanNodeDef } from "./clean";
+import { customSqlNodeDef } from "./custom-sql";
 import { deduplicateNodeDef } from "./deduplicate";
 import { filterNodeDef } from "./filter";
 import { formulaNodeDef } from "./formula";
+import { fuzzyNodeDef } from "./fuzzy";
+import { geoNodeDef } from "./geo";
 import { joinNodeDef } from "./join";
+import { jsonNodeDef } from "./json";
+import { pivotNodeDef } from "./pivot";
 import { selectNodeDef } from "./select";
 import { sourceNodeDef } from "./source";
+import { timeseriesNodeDef } from "./timeseries";
 import type {
   AnyNodeDefinition,
   CompileContext,
@@ -16,6 +22,8 @@ import type {
   NodeRegistry,
 } from "./types";
 import { unionNodeDef } from "./union";
+import { unpivotNodeDef } from "./unpivot";
+import { windowNodeDef } from "./window";
 
 export type {
   AnyNodeDefinition,
@@ -36,6 +44,14 @@ export const NODE_REGISTRY: NodeRegistry = {
   aggregate: aggregateNodeDef,
   join: joinNodeDef,
   union: unionNodeDef,
+  fuzzy: fuzzyNodeDef,
+  window: windowNodeDef,
+  pivot: pivotNodeDef,
+  unpivot: unpivotNodeDef,
+  json: jsonNodeDef,
+  timeseries: timeseriesNodeDef,
+  geo: geoNodeDef,
+  customSql: customSqlNodeDef,
 };
 
 export function getNodeDefinition<K extends NodeKind>(

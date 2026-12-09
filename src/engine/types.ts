@@ -149,6 +149,137 @@ export interface UnionNodeData extends Record<string, unknown> {
   distinct: boolean;
 }
 
+export type WindowFn =
+  | "ROW_NUMBER"
+  | "RANK"
+  | "DENSE_RANK"
+  | "LAG"
+  | "LEAD"
+  | "CUMULATIVE_SUM"
+  | "MOVING_AVG";
+
+export interface WindowOrderSpec {
+  id: string;
+  column: string;
+  dir: "ASC" | "DESC";
+}
+
+export interface WindowFunctionSpec {
+  id: string;
+  fn: WindowFn;
+  column: string;
+  offset: number;
+  alias: string;
+}
+
+export interface WindowNodeData extends Record<string, unknown> {
+  kind: "window";
+  label: string;
+  partitionBy: string[];
+  orderBy: WindowOrderSpec[];
+  functions: WindowFunctionSpec[];
+}
+
+export type PivotAggregate = "SUM" | "AVG" | "MIN" | "MAX" | "COUNT";
+
+export interface PivotNodeData extends Record<string, unknown> {
+  kind: "pivot";
+  label: string;
+  onColumn: string;
+  valueColumn: string;
+  aggregate: PivotAggregate;
+  groupBy: string[];
+}
+
+export interface UnpivotNodeData extends Record<string, unknown> {
+  kind: "unpivot";
+  label: string;
+  columns: string[];
+  nameColumn: string;
+  valueColumn: string;
+  castToVarchar: boolean;
+}
+
+export type JsonOpType = "json_extract" | "unnest" | "struct_flatten";
+
+export interface JsonOperation {
+  id: string;
+  op: JsonOpType;
+  column: string;
+  path: string;
+  alias: string;
+}
+
+export interface JsonNodeData extends Record<string, unknown> {
+  kind: "json";
+  label: string;
+  operations: JsonOperation[];
+}
+
+export type TimeSeriesOp =
+  | "resample"
+  | "moving_average"
+  | "delta"
+  | "fill_forward";
+
+export type TimeInterval =
+  | "1 minute"
+  | "5 minutes"
+  | "15 minutes"
+  | "1 hour"
+  | "1 day"
+  | "1 week"
+  | "1 month";
+
+export interface TimeSeriesNodeData extends Record<string, unknown> {
+  kind: "timeseries";
+  label: string;
+  operation: TimeSeriesOp;
+  timeColumn: string;
+  valueColumns: string[];
+  partitionBy: string[];
+  interval: TimeInterval;
+  aggregate: PivotAggregate;
+  windowSize: number;
+}
+
+export type FuzzyAlgorithm = "jaro_winkler" | "levenshtein";
+
+export interface FuzzyNodeData extends Record<string, unknown> {
+  kind: "fuzzy";
+  label: string;
+  leftColumn: string;
+  rightColumn: string;
+  algorithm: FuzzyAlgorithm;
+  threshold: number;
+  keepBestOnly: boolean;
+  rightSuffix: string;
+}
+
+export type GeoOperation = "distance" | "radius_filter" | "bbox_filter";
+
+export interface GeoNodeData extends Record<string, unknown> {
+  kind: "geo";
+  label: string;
+  operation: GeoOperation;
+  latColumn: string;
+  lonColumn: string;
+  refLat: number;
+  refLon: number;
+  radiusKm: number;
+  minLat: number;
+  maxLat: number;
+  minLon: number;
+  maxLon: number;
+  alias: string;
+}
+
+export interface CustomSqlNodeData extends Record<string, unknown> {
+  kind: "customSql";
+  label: string;
+  sql: string;
+}
+
 export type PipelineNodeData =
   | SourceNodeData
   | FilterNodeData
@@ -159,7 +290,15 @@ export type PipelineNodeData =
   | DeduplicateNodeData
   | AggregateNodeData
   | JoinNodeData
-  | UnionNodeData;
+  | UnionNodeData
+  | WindowNodeData
+  | PivotNodeData
+  | UnpivotNodeData
+  | JsonNodeData
+  | TimeSeriesNodeData
+  | FuzzyNodeData
+  | GeoNodeData
+  | CustomSqlNodeData;
 
 export interface GraphNode {
   id: string;

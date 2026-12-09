@@ -4,12 +4,20 @@ import type { ColumnSchema } from "@/services/dataset-service";
 import { AggregateForm } from "./aggregate-form";
 import { CastForm } from "./cast-form";
 import { CleanForm } from "./clean-form";
+import { CustomSqlForm } from "./custom-sql-form";
 import { DeduplicateForm } from "./deduplicate-form";
 import { FilterForm } from "./filter-form";
 import { FormulaForm } from "./formula-form";
+import { FuzzyForm } from "./fuzzy-form";
+import { GeoForm } from "./geo-form";
 import { JoinForm } from "./join-form";
+import { JsonForm } from "./json-form";
+import { PivotForm } from "./pivot-form";
 import { SelectForm } from "./select-form";
+import { TimeSeriesForm } from "./timeseries-form";
 import { UnionForm } from "./union-form";
+import { UnpivotForm } from "./unpivot-form";
+import { WindowForm } from "./window-form";
 
 export interface NodeFormProps<D extends PipelineNodeData = PipelineNodeData> {
   data: D;
@@ -33,4 +41,12 @@ export const FORM_REGISTRY: FormRegistry = {
   aggregate: AggregateForm,
   join: JoinForm,
   union: UnionForm,
+  fuzzy: FuzzyForm,
+  window: WindowForm,
+  pivot: PivotForm,
+  unpivot: UnpivotForm,
+  json: JsonForm,
+  timeseries: TimeSeriesForm,
+  geo: GeoForm,
+  customSql: CustomSqlForm,
 };
