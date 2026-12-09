@@ -1,3 +1,5 @@
+@import "./styles/vars.css";
+
 *,
 *::before,
 *::after {
@@ -6,4 +8,7 @@
 
 body {
   margin: 0;
+  font-family: var(--font-sans);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
 }
