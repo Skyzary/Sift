@@ -12,6 +12,8 @@ import { geoNodeDef } from "./geo";
 import { healthCheckNodeDef } from "./health-check";
 import { joinNodeDef } from "./join";
 import { jsonNodeDef } from "./json";
+import { linkTypeNodeDef } from "./link-type";
+import { objectTypeNodeDef } from "./object-type";
 import { pivotNodeDef } from "./pivot";
 import { selectNodeDef } from "./select";
 import { sourceNodeDef } from "./source";
@@ -56,6 +58,8 @@ export const NODE_REGISTRY: NodeRegistry = {
   customSql: customSqlNodeDef,
   customJs: customJsNodeDef,
   healthCheck: healthCheckNodeDef,
+  objectType: objectTypeNodeDef,
+  linkType: linkTypeNodeDef,
 };
 
 export function getNodeDefinition<K extends NodeKind>(

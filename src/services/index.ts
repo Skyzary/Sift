@@ -1,8 +1,10 @@
 import OPFSStorage from "@/storage/opfs";
 import { duckdbWorker } from "@/engine/duckdb-worker";
 import { projectDb, type SiftDB } from "@/storage/project-db";
+import { ActionService } from "./action-service";
 import { DataSetService } from "./dataset-service";
 import { ExportService } from "./export-service";
+import { OntologyService } from "./ontology-service";
 import { PipelineService } from "./pipeline-service";
 import { ProjectService } from "./project-service";
 
@@ -11,6 +13,8 @@ let dataSetServiceInstance: DataSetService | null = null;
 let pipelineServiceInstance: PipelineService | null = null;
 let projectServiceInstance: ProjectService | null = null;
 let exportServiceInstance: ExportService | null = null;
+let ontologyServiceInstance: OntologyService | null = null;
+let actionServiceInstance: ActionService | null = null;
 
 export const duckDB = duckdbWorker;
 
@@ -69,4 +73,31 @@ export function createExportService(
   pipeline = getPipelineService(),
 ): ExportService {
   return new ExportService(worker, pipeline);
+}
+
+export function getOntologyService(): OntologyService {
+  if (!ontologyServiceInstance) {
+    ontologyServiceInstance = new OntologyService(duckDB, getPipelineService());
+  }
+  return ontologyServiceInstance;
+}
+
+export function createOntologyService(
+  worker = duckDB,
+  pipeline = getPipelineService(),
+): OntologyService {
+  return new OntologyService(worker, pipeline);
+}
+
+export function getActionService(): ActionService {
+  if (!actionServiceInstance) {
+    actionServiceInstance = new ActionService(getOntologyService());
+  }
+  return actionServiceInstance;
+}
+
+export function createActionService(
+  ontology = getOntologyService(),
+): ActionService {
+  return new ActionService(ontology);
 }

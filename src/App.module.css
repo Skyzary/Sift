@@ -18,10 +18,39 @@
   border-bottom: var(--border-width-thin) solid var(--color-border-default);
 }
 
+.brandGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
 .brand {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
   letter-spacing: var(--tracking-tight);
+}
+
+.viewSwitcher {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  border: var(--border-width-thin) solid var(--color-border-default);
+  overflow: hidden;
+  background: var(--color-bg-canvas);
+}
+
+.viewBtn {
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.viewBtnActive {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .actions {

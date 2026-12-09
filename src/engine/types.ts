@@ -309,6 +309,33 @@ export interface HealthCheckNodeData extends Record<string, unknown> {
   rules: HealthRule[];
 }
 
+export interface ObjectFkLink {
+  id: string;
+  name: string;
+  foreignKey: string;
+  targetObjectType: string;
+}
+
+export interface ObjectTypeNodeData extends Record<string, unknown> {
+  kind: "objectType";
+  label: string;
+  name: string;
+  primaryKey: string;
+  titleColumn: string;
+  properties: string[];
+  links: ObjectFkLink[];
+}
+
+export interface LinkTypeNodeData extends Record<string, unknown> {
+  kind: "linkType";
+  label: string;
+  name: string;
+  sourceObjectType: string;
+  sourceKey: string;
+  targetObjectType: string;
+  targetKey: string;
+}
+
 export type PipelineNodeData =
   | SourceNodeData
   | FilterNodeData
@@ -329,7 +356,9 @@ export type PipelineNodeData =
   | GeoNodeData
   | CustomSqlNodeData
   | CustomJsNodeData
-  | HealthCheckNodeData;
+  | HealthCheckNodeData
+  | ObjectTypeNodeData
+  | LinkTypeNodeData;
 
 export interface GraphNode {
   id: string;

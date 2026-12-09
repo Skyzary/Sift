@@ -14,6 +14,8 @@ import { GeoForm } from "./geo-form";
 import { HealthCheckForm } from "./health-check-form";
 import { JoinForm } from "./join-form";
 import { JsonForm } from "./json-form";
+import { LinkTypeForm } from "./link-type-form";
+import { ObjectTypeForm } from "./object-type-form";
 import { PivotForm } from "./pivot-form";
 import { SelectForm } from "./select-form";
 import { TimeSeriesForm } from "./timeseries-form";
@@ -53,4 +55,6 @@ export const FORM_REGISTRY: FormRegistry = {
   customSql: CustomSqlForm,
   customJs: CustomJsForm,
   healthCheck: HealthCheckForm,
+  objectType: ObjectTypeForm,
+  linkType: LinkTypeForm,
 };
