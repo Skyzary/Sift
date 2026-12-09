@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getNodeDefinition } from "@/store/node-meta";
 import { usePipelineStore } from "@/store/use-pipeline-store";
 import styles from "./preview-panel.module.css";
 
@@ -26,9 +27,19 @@ function formatCellValue(value: unknown): { text: string; isNull: boolean } {
 }
 
 export function PreviewPanel() {
+  const [showSql, setShowSql] = useState(false);
+
   const selectedNodeId = usePipelineStore((s) => s.selectedNodeId);
+  const selectedNodeData = usePipelineStore((s) =>
+    s.selectedNodeId
+      ? (s.nodes.find((n) => n.id === s.selectedNodeId)?.data ?? null)
+      : null,
+  );
   const previewRows = usePipelineStore((s) => s.previewRows);
   const previewSchema = usePipelineStore((s) => s.previewSchema);
+  const previewSql = usePipelineStore((s) => s.previewSql);
+  const previewOutput = usePipelineStore((s) => s.previewOutput);
+  const setPreviewOutput = usePipelineStore((s) => s.setPreviewOutput);
   const isLoadingPreview = usePipelineStore((s) => s.isLoadingPreview);
   const error = usePipelineStore((s) => s.error);
 
@@ -72,39 +83,22 @@ export function PreviewPanel() {
     }
   }, [selectedNodeId]);
 
-  if (error) {
+  if (!selectedNodeId || !selectedNodeData) {
     return (
       <div className={styles.panel}>
-        <div className={styles.error}>Ошибка: {error}</div>
+        {error ? (
+          <div className={styles.error}>Ошибка: {error}</div>
+        ) : (
+          <div className={styles.status}>
+            Выберите ноду на холсте, чтобы увидеть схему и первые 500 строк
+          </div>
+        )}
       </div>
     );
   }
 
-  if (!selectedNodeId) {
-    return (
-      <div className={styles.panel}>
-        <div className={styles.status}>
-          Выберите ноду на холсте, чтобы увидеть схему и первые 500 строк
-        </div>
-      </div>
-    );
-  }
-
-  if (isLoadingPreview) {
-    return (
-      <div className={styles.panel}>
-        <div className={styles.status}>Загрузка данных...</div>
-      </div>
-    );
-  }
-
-  if (previewSchema.length === 0) {
-    return (
-      <div className={styles.panel}>
-        <div className={styles.status}>Нет данных для отображения</div>
-      </div>
-    );
-  }
+  const def = getNodeDefinition(selectedNodeData.kind);
+  const hasMultipleOutputs = def.outputs.length > 1;
 
   const totalRows = previewRows.length;
   const startIndex = Math.max(
@@ -121,85 +115,149 @@ export function PreviewPanel() {
 
   return (
     <div className={styles.panel}>
-      <div
-        ref={tableWrapperRef}
-        className={styles.tableWrapper}
-        onScroll={handleScroll}
-      >
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              {previewSchema.map((col, colIndex) => (
-                <th
-                  key={`${col.column_name}-${colIndex}`}
-                  className={styles.th}
-                >
-                  <div className={styles.colName}>{col.column_name}</div>
-                  <div className={styles.colType}>{col.column_type}</div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {totalRows === 0 ? (
-              <tr>
-                <td
-                  colSpan={previewSchema.length}
-                  className={styles.emptyRow}
-                >
-                  Набор данных не содержит строк
-                </td>
-              </tr>
-            ) : (
-              <>
-                {topSpacerHeight > 0 && (
-                  <tr aria-hidden="true">
-                    <td
-                      colSpan={previewSchema.length}
-                      style={{ height: topSpacerHeight, padding: 0, border: 0 }}
-                    />
-                  </tr>
-                )}
-                {visibleRows.map((row, offset) => {
-                  const rowIndex = startIndex + offset;
-                  return (
-                    <tr
-                      key={rowIndex}
-                      className={styles.tr}
-                      style={{ height: ROW_HEIGHT }}
-                    >
-                      {previewSchema.map((col, colIndex) => {
-                        const formatted = formatCellValue(row[col.column_name]);
-                        return (
-                          <td
-                            key={`${col.column_name}-${colIndex}`}
-                            className={`${styles.td} ${formatted.isNull ? styles.nullValue : ""}`}
-                            title={formatted.text}
-                          >
-                            {formatted.text}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-                {bottomSpacerHeight > 0 && (
-                  <tr aria-hidden="true">
-                    <td
-                      colSpan={previewSchema.length}
-                      style={{
-                        height: bottomSpacerHeight,
-                        padding: 0,
-                        border: 0,
-                      }}
-                    />
-                  </tr>
-                )}
-              </>
-            )}
-          </tbody>
-        </table>
+      <div className={styles.toolbar}>
+        <div className={styles.toolbarLeft}>
+          <span className={styles.toolbarTitle}>{selectedNodeData.label}</span>
+          {!error && (
+            <span className={styles.rowCount}>
+              {isLoadingPreview ? "Загрузка..." : `Строк: ${totalRows}`}
+            </span>
+          )}
+        </div>
+
+        <div className={styles.toolbarRight}>
+          {hasMultipleOutputs && (
+            <div className={styles.outputSwitch}>
+              {def.outputs.map((handleId) => {
+                const active =
+                  (previewOutput ?? def.outputs[0]) === handleId;
+                return (
+                  <button
+                    key={handleId}
+                    type="button"
+                    className={`${styles.toggleBtn} ${
+                      active ? styles.toggleBtnActive : ""
+                    }`}
+                    onClick={() => void setPreviewOutput(handleId)}
+                  >
+                    {handleId}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {previewSql && (
+            <button
+              type="button"
+              className={`${styles.toggleBtn} ${
+                showSql ? styles.toggleBtnActive : ""
+              }`}
+              onClick={() => setShowSql((v) => !v)}
+            >
+              SQL
+            </button>
+          )}
+        </div>
       </div>
+
+      {showSql && previewSql && (
+        <pre className={styles.sqlBlock}>{previewSql}</pre>
+      )}
+
+      {error ? (
+        <div className={styles.error}>Ошибка: {error}</div>
+      ) : isLoadingPreview ? (
+        <div className={styles.status}>Загрузка данных...</div>
+      ) : previewSchema.length === 0 ? (
+        <div className={styles.status}>Нет данных для отображения</div>
+      ) : (
+        <div
+          ref={tableWrapperRef}
+          className={styles.tableWrapper}
+          onScroll={handleScroll}
+        >
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                {previewSchema.map((col, colIndex) => (
+                  <th
+                    key={`${col.column_name}-${colIndex}`}
+                    className={styles.th}
+                  >
+                    <div className={styles.colName}>{col.column_name}</div>
+                    <div className={styles.colType}>{col.column_type}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {totalRows === 0 ? (
+                <tr>
+                  <td
+                    colSpan={previewSchema.length}
+                    className={styles.emptyRow}
+                  >
+                    Набор данных не содержит строк
+                  </td>
+                </tr>
+              ) : (
+                <>
+                  {topSpacerHeight > 0 && (
+                    <tr aria-hidden="true">
+                      <td
+                        colSpan={previewSchema.length}
+                        style={{
+                          height: topSpacerHeight,
+                          padding: 0,
+                          border: 0,
+                        }}
+                      />
+                    </tr>
+                  )}
+                  {visibleRows.map((row, offset) => {
+                    const rowIndex = startIndex + offset;
+                    return (
+                      <tr
+                        key={rowIndex}
+                        className={styles.tr}
+                        style={{ height: ROW_HEIGHT }}
+                      >
+                        {previewSchema.map((col, colIndex) => {
+                          const formatted = formatCellValue(
+                            row[col.column_name],
+                          );
+                          return (
+                            <td
+                              key={`${col.column_name}-${colIndex}`}
+                              className={`${styles.td} ${formatted.isNull ? styles.nullValue : ""}`}
+                              title={formatted.text}
+                            >
+                              {formatted.text}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                  {bottomSpacerHeight > 0 && (
+                    <tr aria-hidden="true">
+                      <td
+                        colSpan={previewSchema.length}
+                        style={{
+                          height: bottomSpacerHeight,
+                          padding: 0,
+                          border: 0,
+                        }}
+                      />
+                    </tr>
+                  )}
+                </>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

@@ -8,9 +8,11 @@ import {
 } from "@xyflow/react";
 import { create } from "zustand";
 import { wouldCreateCycle } from "@/engine/dag";
+import { getNodeDefinition } from "@/engine/nodes";
 import type {
   CleanNodeData,
   FilterNodeData,
+  NodeKind,
   PipelineNodeData,
   SourceNodeData,
 } from "@/engine/types";
@@ -31,7 +33,10 @@ export type PipelineDataSetService = Pick<
   "importFile" | "restoreAll" | "removeFile" | "getSchema" | "getPreview"
 >;
 
-export type PipelinePreviewService = Pick<PipelineService, "getNodePreview">;
+export type PipelinePreviewService = Pick<
+  PipelineService,
+  "getNodePreview" | "getInputSchemas"
+>;
 
 export interface PipelineStore {
   nodes: PipelineNode[];
@@ -41,6 +46,8 @@ export interface PipelineStore {
   previewRows: Record<string, unknown>[];
   previewSchema: ColumnSchema[];
   previewSql: string | null;
+  previewOutput: string | null;
+  inputSchemas: Record<string, ColumnSchema[]>;
   isLoadingPreview: boolean;
   isRestoring: boolean;
   error: string | null;
@@ -54,15 +61,16 @@ export interface PipelineStore {
     position?: { x: number; y: number },
   ) => Promise<void>;
   addTransformNode: (
-    kind: "filter" | "clean",
+    kind: Exclude<NodeKind, "source">,
     position?: { x: number; y: number },
     sourceNodeId?: string,
   ) => Promise<void>;
   updateNodeData: (
     nodeId: string,
     updater: (data: PipelineNodeData) => PipelineNodeData,
-  ) => Promise<void>;
+  ) => void;
   selectNode: (nodeId: string | null) => Promise<void>;
+  setPreviewOutput: (handle: string | null) => Promise<void>;
   removeNode: (nodeId: string) => Promise<void>;
   restoreSources: () => Promise<void>;
 }
@@ -108,54 +116,33 @@ const createSourceNode = (
 export const isValidPipelineConnection = (
   nodes: PipelineNode[],
   edges: Edge[],
-  connection: Pick<Connection, "source" | "target">,
+  connection: Pick<Connection, "source" | "target" | "targetHandle">,
 ): boolean => {
   const { source, target } = connection;
   if (!source || !target || source === target) {
     return false;
   }
   const targetNode = nodes.find((n) => n.id === target);
-  if (!targetNode || targetNode.data.kind === "source") {
+  if (!targetNode) {
     return false;
   }
-  const hasIncomingEdge = edges.some((e) => e.target === target);
-  if (hasIncomingEdge) {
+  const targetDef = getNodeDefinition(targetNode.data.kind);
+  if (targetDef.inputs.length === 0) {
+    return false;
+  }
+  const targetHandle = connection.targetHandle ?? targetDef.inputs[0] ?? "in";
+  const hasIncomingEdgeOnHandle = edges.some(
+    (e) =>
+      e.target === target &&
+      (e.targetHandle ?? targetDef.inputs[0] ?? "in") === targetHandle,
+  );
+  if (hasIncomingEdgeOnHandle) {
     return false;
   }
   if (wouldCreateCycle(edges, source, target)) {
     return false;
   }
   return true;
-};
-
-const createTransformNode = (
-  kind: "filter" | "clean",
-  position: { x: number; y: number },
-): PipelineNode => {
-  const id = `${kind}-${crypto.randomUUID()}`;
-  if (kind === "filter") {
-    return {
-      id,
-      type: "filter",
-      position,
-      data: {
-        kind: "filter",
-        label: "Filter",
-        combinator: "AND",
-        conditions: [],
-      },
-    };
-  }
-  return {
-    id,
-    type: "clean",
-    position,
-    data: {
-      kind: "clean",
-      label: "Clean",
-      rules: [],
-    },
-  };
 };
 
 export const createPipelineStore = (
@@ -174,9 +161,28 @@ export const createPipelineStore = (
       : pipelineServiceProvider;
 
   let previewRequestId = 0;
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let restorePromise: Promise<void> | null = null;
   const importingFiles = new Set<string>();
   const removingNodeIds = new Set<string>();
+
+  const cancelScheduledRefresh = () => {
+    if (refreshTimer !== null) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+  };
+
+  const schedulePreviewRefresh = (
+    nodeId: string,
+    refresh: (id: string) => Promise<void>,
+  ) => {
+    cancelScheduledRefresh();
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      void refresh(nodeId);
+    }, 300);
+  };
 
   return create<PipelineStore>((set, get) => ({
     nodes: [],
@@ -186,6 +192,8 @@ export const createPipelineStore = (
     previewRows: [],
     previewSchema: [],
     previewSql: null,
+    previewOutput: null,
+    inputSchemas: {},
     isLoadingPreview: false,
     isRestoring: false,
     error: null,
@@ -215,6 +223,7 @@ export const createPipelineStore = (
           state.selectedNodeId !== null && removedIds.has(state.selectedNodeId);
 
         if (wasSelected) {
+          cancelScheduledRefresh();
           previewRequestId += 1;
         }
 
@@ -226,6 +235,9 @@ export const createPipelineStore = (
                 selectedNodeId: null,
                 previewRows: [],
                 previewSchema: [],
+                previewSql: null,
+                previewOutput: null,
+                inputSchemas: {},
                 isLoadingPreview: false,
                 error: null,
               }
@@ -358,48 +370,81 @@ export const createPipelineStore = (
           ? { x: sourceNode.position.x + 260, y: sourceNode.position.y }
           : { x: 120 + nodes.length * 60, y: 160 });
 
-      const newNode = createTransformNode(kind, nodePosition);
+      const def = getNodeDefinition(kind as PipelineNodeData["kind"]);
+      const newNode: PipelineNode = {
+        id: `${kind}-${crypto.randomUUID()}`,
+        type: kind,
+        position: nodePosition,
+        data: def.createData(),
+      };
       const nextNodes = [...nodes, newNode];
-      const nextEdges = sourceNode
-        ? addEdge(
+      let nextEdges = get().edges;
+      if (sourceNode && def.inputs.length > 0) {
+        const parentDef = getNodeDefinition(sourceNode.data.kind);
+        const sourceHandle = parentDef.outputs[0] ?? null;
+        const targetHandle = def.inputs[0] ?? null;
+        if (sourceHandle) {
+          nextEdges = addEdge(
             {
               source: sourceNode.id,
               target: newNode.id,
-              sourceHandle: null,
-              targetHandle: null,
+              sourceHandle,
+              targetHandle,
             },
-            get().edges,
-          )
-        : get().edges;
+            nextEdges,
+          );
+        }
+      }
 
       set({ nodes: nextNodes, edges: nextEdges });
       if (sourceNode) {
         await get().selectNode(newNode.id);
       } else {
+        cancelScheduledRefresh();
         previewRequestId += 1;
         set({
           selectedNodeId: newNode.id,
           previewRows: [],
           previewSchema: [],
           previewSql: null,
+          previewOutput: def.outputs[0] ?? null,
+          inputSchemas: {},
           isLoadingPreview: false,
           error: null,
         });
       }
     },
 
-    updateNodeData: async (nodeId, updater) => {
-      const nextNodes = get().nodes.map((node) =>
-        node.id === nodeId ? { ...node, data: updater(node.data) } : node,
-      );
+    updateNodeData: (nodeId, updater) => {
+      let prevData: PipelineNodeData | undefined;
+      let nextData: PipelineNodeData | undefined;
+      const nextNodes = get().nodes.map((node) => {
+        if (node.id !== nodeId) {
+          return node;
+        }
+        prevData = node.data;
+        nextData = updater(node.data);
+        return { ...node, data: nextData };
+      });
       set({ nodes: nextNodes });
 
-      if (get().selectedNodeId === nodeId) {
-        await get().selectNode(nodeId);
+      if (!prevData || !nextData || prevData === nextData) {
+        return;
+      }
+
+      const { label: _prevLabel, ...prevRest } = prevData;
+      const { label: _nextLabel, ...nextRest } = nextData;
+      const onlyLabelChanged =
+        JSON.stringify(prevRest) === JSON.stringify(nextRest);
+
+      if (!onlyLabelChanged && get().selectedNodeId === nodeId) {
+        schedulePreviewRefresh(nodeId, (id) => get().selectNode(id));
       }
     },
 
     selectNode: async (nodeId) => {
+      cancelScheduledRefresh();
+
       if (!nodeId) {
         previewRequestId += 1;
         set({
@@ -407,70 +452,94 @@ export const createPipelineStore = (
           previewRows: [],
           previewSchema: [],
           previewSql: null,
+          previewOutput: null,
+          inputSchemas: {},
           isLoadingPreview: false,
           error: null,
         });
         return;
       }
 
-      const { nodes, edges } = get();
+      const { nodes, edges, selectedNodeId: prevSelectedId, previewOutput } =
+        get();
       const node = nodes.find((n) => n.id === nodeId);
       if (!node) {
         return;
       }
 
-      const isChangingNode = get().selectedNodeId !== nodeId;
-      const columnTypes =
-        !isChangingNode && get().previewSchema.length > 0
-          ? new Map(
-              get().previewSchema.map((col) => [
-                col.column_name,
-                col.column_type,
-              ]),
-            )
-          : undefined;
+      const def = getNodeDefinition(node.data.kind);
+      const isChangingNode = prevSelectedId !== nodeId;
+      const activeOutput =
+        !isChangingNode && previewOutput && def.outputs.includes(previewOutput)
+          ? previewOutput
+          : (def.outputs[0] ?? null);
 
       const requestId = ++previewRequestId;
       set({
         selectedNodeId: nodeId,
+        previewOutput: activeOutput,
         isLoadingPreview: true,
         error: null,
         ...(isChangingNode ? { previewSchema: [], previewSql: null } : {}),
       });
 
-      try {
-        const { sql, schema, rows } =
-          await resolvePipelineService().getNodePreview(
-            nodes,
-            edges,
-            nodeId,
-            DEFAULT_PREVIEW_LIMIT,
-            columnTypes,
-          );
+      const pipelineSvc = resolvePipelineService();
+      const inputSchemasPromise = pipelineSvc
+        .getInputSchemas(nodes, edges, nodeId)
+        .catch(() => ({}) as Record<string, ColumnSchema[]>);
 
-        if (
-          requestId === previewRequestId &&
-          get().selectedNodeId === nodeId
-        ) {
-          set({
-            previewSql: sql,
-            previewSchema: schema,
-            previewRows: rows,
-            isLoadingPreview: false,
-          });
-        }
-      } catch (error) {
-        if (
-          requestId === previewRequestId &&
-          get().selectedNodeId === nodeId
-        ) {
-          set({
-            previewRows: [],
-            previewSql: null,
-            isLoadingPreview: false,
-            error: getErrorMessage(error),
-          });
-        }
+      const previewPromise = pipelineSvc
+        .getNodePreview(
+          nodes,
+          edges,
+          nodeId,
+          DEFAULT_PREVIEW_LIMIT,
+          activeOutput ?? undefined,
+        )
+        .then((res) => ({ ok: true as const, res }))
+        .catch((error) => ({
+          ok: false as const,
+          message: getErrorMessage(error),
+        }));
+
+      const [inputSchemas, previewOutcome] = await Promise.all([
+        inputSchemasPromise,
+        previewPromise,
+      ]);
+
+      if (
+        requestId !== previewRequestId ||
+        get().selectedNodeId !== nodeId
+      ) {
+        return;
+      }
+
+      if (previewOutcome.ok) {
+        set({
+          inputSchemas,
+          previewSql: previewOutcome.res.sql,
+          previewSchema: previewOutcome.res.schema,
+          previewRows: previewOutcome.res.rows,
+          isLoadingPreview: false,
+          error: null,
+        });
+      } else {
+        set({
+          inputSchemas,
+          previewRows: [],
+          previewSchema: [],
+          previewSql: null,
+          isLoadingPreview: false,
+          error: previewOutcome.message,
+        });
+      }
+    },
+
+    setPreviewOutput: async (handle) => {
+      set({ previewOutput: handle });
+      const selectedId = get().selectedNodeId;
+      if (selectedId) {
+        await get().selectNode(selectedId);
       }
     },
 
@@ -503,6 +572,7 @@ export const createPipelineStore = (
           const wasSelected = state.selectedNodeId === nodeId;
 
           if (wasSelected) {
+            cancelScheduledRefresh();
             previewRequestId += 1;
           } else {
             remainingSelectedId = state.selectedNodeId;
@@ -517,6 +587,8 @@ export const createPipelineStore = (
                   previewRows: [],
                   previewSchema: [],
                   previewSql: null,
+                  previewOutput: null,
+                  inputSchemas: {},
                   isLoadingPreview: false,
                   error: null,
                 }

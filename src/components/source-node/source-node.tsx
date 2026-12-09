@@ -36,6 +36,7 @@ function SourceNodeComponent({ id, data, selected }: NodeProps<PipelineNode>) {
       </div>
 
       <Handle
+        id="out"
         type="source"
         position={Position.Right}
         className={styles.handle}

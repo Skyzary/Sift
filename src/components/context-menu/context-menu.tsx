@@ -1,12 +1,22 @@
+import { useState } from "react";
+import type { NodeKind } from "@/engine/types";
+import { getAllNodeDefinitions, type NodeCategory } from "@/store/node-meta";
 import styles from "./context-menu.module.css";
 
 export interface ContextMenuProps {
   x: number;
   y: number;
   sourceNodeId?: string;
-  onSelect: (kind: "filter" | "clean") => void;
+  onSelect: (kind: Exclude<NodeKind, "source">) => void;
   onClose: () => void;
 }
+
+const CATEGORY_ORDER: NodeCategory[] = [
+  "Базовые",
+  "Объединение",
+  "Продвинутые",
+  "Онтология",
+];
 
 export function ContextMenu({
   x,
@@ -15,6 +25,22 @@ export function ContextMenu({
   onSelect,
   onClose,
 }: ContextMenuProps) {
+  const [query, setQuery] = useState("");
+  const normalized = query.trim().toLowerCase();
+
+  const defs = getAllNodeDefinitions().filter(
+    (def) =>
+      def.kind !== "source" &&
+      (!normalized ||
+        def.title.toLowerCase().includes(normalized) ||
+        def.description.toLowerCase().includes(normalized)),
+  );
+
+  const grouped = CATEGORY_ORDER.map((category) => ({
+    category,
+    items: defs.filter((d) => d.category === category),
+  })).filter((g) => g.items.length > 0);
+
   return (
     <div
       data-context-menu="true"
@@ -26,28 +52,38 @@ export function ContextMenu({
       <div className={styles.title}>
         {sourceNodeId ? "Добавить после ноды" : "Добавить трансформацию"}
       </div>
-      <button
-        type="button"
-        className={styles.item}
-        onClick={() => {
-          onSelect("filter");
-          onClose();
-        }}
-      >
-        <span className={styles.itemLabel}>+ Filter</span>
-        <span className={styles.itemDesc}>Фильтрация строк по условиям</span>
-      </button>
-      <button
-        type="button"
-        className={styles.item}
-        onClick={() => {
-          onSelect("clean");
-          onClose();
-        }}
-      >
-        <span className={styles.itemLabel}>+ Clean</span>
-        <span className={styles.itemDesc}>Trim, регистр, замена NULL</span>
-      </button>
+      <input
+        type="text"
+        className={styles.searchInput}
+        placeholder="Поиск ноды..."
+        value={query}
+        autoFocus
+        onChange={(e) => setQuery(e.target.value)}
+      />
+
+      {grouped.length === 0 ? (
+        <div className={styles.empty}>Ничего не найдено</div>
+      ) : (
+        grouped.map((group) => (
+          <div key={group.category}>
+            <div className={styles.groupHeader}>{group.category}</div>
+            {group.items.map((def) => (
+              <button
+                key={def.kind}
+                type="button"
+                className={styles.item}
+                onClick={() => {
+                  onSelect(def.kind as Exclude<NodeKind, "source">);
+                  onClose();
+                }}
+              >
+                <span className={styles.itemLabel}>+ {def.title}</span>
+                <span className={styles.itemDesc}>{def.description}</span>
+              </button>
+            ))}
+          </div>
+        ))
+      )}
     </div>
   );
 }

@@ -15,11 +15,13 @@ import {
   useReactFlow,
   type IsValidConnection,
   type NodeMouseHandler,
+  type NodeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import ContextMenu from "@/components/context-menu/context-menu";
+import PipelineNodeCard from "@/components/pipeline-node/pipeline-node";
 import SourceNode from "@/components/source-node/source-node";
-import TransformNode from "@/components/transform-node/transform-node";
+import { getAllNodeDefinitions } from "@/store/node-meta";
 import {
   isValidPipelineConnection,
   usePipelineStore,
@@ -35,11 +37,12 @@ const isSupportedFile = (fileName: string): boolean => {
   return SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
 };
 
-const nodeTypes = {
-  source: SourceNode,
-  filter: TransformNode,
-  clean: TransformNode,
-};
+const nodeTypes: NodeTypes = Object.fromEntries(
+  getAllNodeDefinitions().map((def) => [
+    def.kind,
+    def.kind === "source" ? SourceNode : PipelineNodeCard,
+  ]),
+) as NodeTypes;
 
 const MENU_WIDTH = 220;
 const MENU_HEIGHT = 160;

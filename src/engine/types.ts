@@ -1,3 +1,27 @@
+export type NodeKind =
+  | "source"
+  | "filter"
+  | "clean"
+  | "select"
+  | "cast"
+  | "formula"
+  | "deduplicate"
+  | "aggregate"
+  | "join"
+  | "union"
+  | "window"
+  | "pivot"
+  | "unpivot"
+  | "json"
+  | "timeseries"
+  | "fuzzy"
+  | "geo"
+  | "customSql"
+  | "customJs"
+  | "healthCheck"
+  | "objectType"
+  | "linkType";
+
 export type FilterOperator =
   | "="
   | "!="
@@ -56,4 +80,6 @@ export interface GraphNode {
 export interface GraphEdge {
   source: string;
   target: string;
+  sourceHandle?: string | null;
+  targetHandle?: string | null;
 }

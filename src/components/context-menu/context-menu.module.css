@@ -1,12 +1,26 @@
 .menu {
   position: absolute;
   z-index: 20;
-  min-width: 200px;
+  width: var(--context-menu-width);
+  max-height: var(--context-menu-max-height);
+  overflow: auto;
   padding: var(--space-1-5);
   border-radius: var(--radius-md);
   background: var(--color-bg-elevated);
   border: var(--border-width-thin) solid var(--color-border-default);
-  box-shadow: var(--shadow-node);
+  box-shadow: var(--shadow-menu);
+  font-family: var(--font-sans);
+}
+
+.searchInput {
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2);
+  margin-bottom: var(--space-1-5);
+  border-radius: var(--radius-sm);
+  border: var(--border-width-thin) solid var(--color-border-default);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
   font-family: var(--font-sans);
 }
 
@@ -19,13 +33,22 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.groupHeader {
+  padding: var(--space-1-5) var(--space-2) var(--space-0-5);
+  font-size: var(--font-size-2xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-accent-soft);
+  font-weight: var(--font-weight-semibold);
+}
+
 .item {
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-0-5);
-  padding: var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -46,4 +69,11 @@
 .itemDesc {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+.empty {
+  padding: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  text-align: center;
 }
