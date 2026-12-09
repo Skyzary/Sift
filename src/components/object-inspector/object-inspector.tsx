@@ -169,9 +169,13 @@ function ObjectInspectorBody({
               }
             >
               <option value="contains">содержит</option>
-              <option value="equals">равно</option>
+              <option value="equals">равно (=)</option>
+              <option value="not_equals">не равно (≠)</option>
               <option value="starts_with">начинается с</option>
-              <option value="not_equals">не равно</option>
+              <option value="gt">больше (&gt;)</option>
+              <option value="gte">больше или равно (≥)</option>
+              <option value="lt">меньше (&lt;)</option>
+              <option value="lte">меньше или равно (≤)</option>
             </select>
           </div>
 

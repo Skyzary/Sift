@@ -49,7 +49,11 @@ export type SearchAroundOperator =
   | "contains"
   | "equals"
   | "starts_with"
-  | "not_equals";
+  | "not_equals"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte";
 
 export interface SearchAroundOptions {
   targetType?: string;
@@ -494,6 +498,20 @@ export class OntologyService {
       return cached;
     };
 
+    const compareValues = (rawVal: string, rawQuery: string): number => {
+      const aNum = Number(rawVal);
+      const bNum = Number(rawQuery);
+      if (
+        rawVal.trim() !== "" &&
+        rawQuery.trim() !== "" &&
+        Number.isFinite(aNum) &&
+        Number.isFinite(bNum)
+      ) {
+        return aNum - bNum;
+      }
+      return rawVal.toLowerCase().localeCompare(rawQuery.toLowerCase());
+    };
+
     const matchesValue = (rawVal: string): boolean => {
       const val = rawVal.toLowerCase();
       switch (operator) {
@@ -503,6 +521,14 @@ export class OntologyService {
           return val.startsWith(normalizedQuery);
         case "not_equals":
           return val !== normalizedQuery;
+        case "gt":
+          return compareValues(rawVal, normalizedQuery) > 0;
+        case "gte":
+          return compareValues(rawVal, normalizedQuery) >= 0;
+        case "lt":
+          return compareValues(rawVal, normalizedQuery) < 0;
+        case "lte":
+          return compareValues(rawVal, normalizedQuery) <= 0;
         case "contains":
         default:
           return val.includes(normalizedQuery);
