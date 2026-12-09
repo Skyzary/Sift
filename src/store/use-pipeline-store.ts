@@ -9,6 +9,7 @@ import {
 import { create } from "zustand";
 import { wouldCreateCycle } from "@/engine/dag";
 import type { SerializedGraph } from "@/engine/graph-schema";
+import { computeLayeredLayout } from "@/engine/layout";
 import { getNodeDefinition, isRegisteredKind } from "@/engine/nodes";
 import type {
   CleanNodeData,
@@ -106,6 +107,7 @@ export interface PipelineStore {
   exportProjectFile: () => void;
   importProjectFile: (text: string) => Promise<void>;
   newProject: () => Promise<boolean>;
+  autoLayout: () => void;
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -969,6 +971,11 @@ export const createPipelineStore = (
         });
         return false;
       }
+    },
+
+    autoLayout: () => {
+      const { nodes, edges } = get();
+      set({ nodes: computeLayeredLayout(nodes, edges) });
     },
   }));
 };

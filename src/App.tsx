@@ -35,12 +35,14 @@ export function App() {
   const importProjectFile = usePipelineStore((s) => s.importProjectFile);
   const newProject = usePipelineStore((s) => s.newProject);
   const isResetting = usePipelineStore((s) => s.isResetting);
+  const autoLayoutPipeline = usePipelineStore((s) => s.autoLayout);
   const hasRestoredRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectInputRef = useRef<HTMLInputElement | null>(null);
   const [isNewProjectDialogOpen, setIsNewProjectDialogOpen] = useState(false);
 
   const loadOntology = useOntologyStore((s) => s.loadOntology);
+  const autoLayoutOntology = useOntologyStore((s) => s.autoLayout);
   const resetOntology = useOntologyStore((s) => s.reset);
 
   useEffect(() => {
@@ -147,6 +149,17 @@ export function App() {
             onClick={() => setIsNewProjectDialogOpen(true)}
           >
             {isResetting ? "Очистка…" : "Новый проект"}
+          </button>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() =>
+              activeView === "pipeline"
+                ? autoLayoutPipeline()
+                : autoLayoutOntology()
+            }
+          >
+            Авто-раскладка
           </button>
           {activeView === "ontology" ? (
             <OntologyExportButton />

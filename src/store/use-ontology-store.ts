@@ -6,6 +6,7 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import { create } from "zustand";
+import { computeLayeredLayout } from "@/engine/layout";
 import { getActionService, getOntologyService } from "@/services";
 import type {
   ObjectInstance,
@@ -61,6 +62,7 @@ interface OntologyStore {
   }) => Promise<boolean>;
   loadAuditLog: () => Promise<void>;
   exportOntologyModel: () => Promise<void>;
+  autoLayout: () => void;
 }
 
 const EMPTY_ONTOLOGY_STATE = {
@@ -377,6 +379,10 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  },
+  autoLayout: () => {
+    const { nodes, edges } = get();
+    set({ nodes: computeLayeredLayout(nodes, edges) });
   },
 }));
 
