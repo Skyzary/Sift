@@ -41,7 +41,13 @@ export interface ObjectInstance {
 export interface SearchAroundGroup {
   linkName: string;
   typeName: string;
+  totalCount: number;
   objects: ObjectInstance[];
+}
+
+export interface SearchAroundOptions {
+  query?: string;
+  limit?: number;
 }
 
 export interface OntologyStorageAdapter {
@@ -442,6 +448,7 @@ export class OntologyService {
   async searchAround(
     typeName: string,
     primaryKey: string,
+    options?: SearchAroundOptions,
   ): Promise<SearchAroundGroup[]> {
     const meta = this.objectTypes.get(typeName);
     if (!meta) {
@@ -453,6 +460,29 @@ export class OntologyService {
       return [];
     }
 
+    const limit = Math.max(1, Math.floor(options?.limit ?? 50));
+    const fetchLimit = Math.max(limit * 5, 200);
+    const normalizedQuery = (options?.query ?? "").trim().toLowerCase();
+
+    const filterAndSlice = (
+      rawObjects: ObjectInstance[],
+    ): { totalCount: number; objects: ObjectInstance[] } => {
+      const matched = normalizedQuery
+        ? rawObjects.filter(
+            (obj) =>
+              obj.title.toLowerCase().includes(normalizedQuery) ||
+              obj.primaryKey.toLowerCase().includes(normalizedQuery) ||
+              Object.values(obj.properties).some((v) =>
+                v.toLowerCase().includes(normalizedQuery),
+              ),
+          )
+        : rawObjects;
+      return {
+        totalCount: matched.length,
+        objects: matched.slice(0, limit),
+      };
+    };
+
     const groups: SearchAroundGroup[] = [];
 
     // 1. Outgoing FK links from this Object Type
@@ -461,11 +491,13 @@ export class OntologyService {
       if (!fkVal) {
         continue;
       }
-      const objects = await this.fetchByPks(link.targetObjectType, [fkVal]);
+      const raw = await this.fetchByPks(link.targetObjectType, [fkVal]);
+      const { totalCount, objects } = filterAndSlice(raw);
       if (objects.length > 0) {
         groups.push({
           linkName: link.name,
           typeName: link.targetObjectType,
+          totalCount,
           objects,
         });
       }
@@ -498,17 +530,16 @@ export class OntologyService {
             overriddenExcludePks.push(pk);
           }
         }
-
         const overrideObjects =
           overriddenMatchPks.length > 0
             ? await this.fetchByPks(
                 otherMeta.name,
-                overriddenMatchPks.slice(0, 50),
+                overriddenMatchPks.slice(0, fetchLimit),
                 overridesMap,
               )
             : [];
 
-        const remaining = 50 - overrideObjects.length;
+        const remaining = fetchLimit - overrideObjects.length;
         let sqlObjects: ObjectInstance[] = [];
         if (remaining > 0) {
           const excludeClause =
@@ -521,11 +552,13 @@ export class OntologyService {
           sqlObjects = this.hydrateRows(otherMeta, rows, overridesMap);
         }
 
-        const objects = [...overrideObjects, ...sqlObjects];
+        const raw = [...overrideObjects, ...sqlObjects];
+        const { totalCount, objects } = filterAndSlice(raw);
         if (objects.length > 0) {
           groups.push({
             linkName: link.name,
             typeName: otherMeta.name,
+            totalCount,
             objects,
           });
         }
@@ -547,17 +580,20 @@ export class OntologyService {
             lt.sourceKey,
             lt.targetKey,
             primaryKey,
+            fetchLimit,
           ),
           this.queryLinkTypePks(
             lt.viewName,
             lt.targetKey,
             lt.sourceKey,
             primaryKey,
+            fetchLimit,
           ),
         ]);
-        const objects = await this.fetchByPks(typeName, [...outPks, ...inPks]);
+        const raw = await this.fetchByPks(typeName, [...outPks, ...inPks]);
+        const { totalCount, objects } = filterAndSlice(raw);
         if (objects.length > 0) {
-          groups.push({ linkName: lt.name, typeName, objects });
+          groups.push({ linkName: lt.name, typeName, totalCount, objects });
         }
         continue;
       }
@@ -568,12 +604,15 @@ export class OntologyService {
           lt.sourceKey,
           lt.targetKey,
           primaryKey,
+          fetchLimit,
         );
-        const objects = await this.fetchByPks(lt.targetObjectType, pks);
+        const raw = await this.fetchByPks(lt.targetObjectType, pks);
+        const { totalCount, objects } = filterAndSlice(raw);
         if (objects.length > 0) {
           groups.push({
             linkName: lt.name,
             typeName: lt.targetObjectType,
+            totalCount,
             objects,
           });
         }
@@ -583,12 +622,15 @@ export class OntologyService {
           lt.targetKey,
           lt.sourceKey,
           primaryKey,
+          fetchLimit,
         );
-        const objects = await this.fetchByPks(lt.sourceObjectType, pks);
+        const raw = await this.fetchByPks(lt.sourceObjectType, pks);
+        const { totalCount, objects } = filterAndSlice(raw);
         if (objects.length > 0) {
           groups.push({
             linkName: lt.name,
             typeName: lt.sourceObjectType,
+            totalCount,
             objects,
           });
         }
@@ -620,11 +662,13 @@ export class OntologyService {
     }
 
     for (const batch of manualBatches.values()) {
-      const objects = await this.fetchByPks(batch.targetType, batch.pks);
+      const raw = await this.fetchByPks(batch.targetType, batch.pks);
+      const { totalCount, objects } = filterAndSlice(raw);
       if (objects.length > 0) {
         groups.push({
           linkName: batch.linkName,
           typeName: batch.targetType,
+          totalCount,
           objects,
         });
       }

@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import type { ObjectInstance, ObjectTypeMeta } from "@/services/ontology-service";
+import type {
+  ObjectInstance,
+  ObjectTypeMeta,
+  SearchAroundGroup,
+} from "@/services/ontology-service";
 import { useOntologyStore } from "@/store/use-ontology-store";
 import styles from "./object-inspector.module.css";
 
@@ -7,7 +11,20 @@ interface InspectorBodyProps {
   selectedObject: ObjectInstance;
   objectTypes: ObjectTypeMeta[];
   loading: boolean;
-  expandObject: (typeName: string, primaryKey: string) => Promise<void>;
+  searchAroundPreview: SearchAroundGroup[];
+  searchAroundLoading: boolean;
+  previewSearchAround: (
+    typeName: string,
+    primaryKey: string,
+    query?: string,
+    limit?: number,
+  ) => Promise<void>;
+  addNeighboursToGraph: (
+    centerType: string,
+    centerPk: string,
+    linkName: string,
+    objects: ObjectInstance[],
+  ) => void;
   editProperty: (
     typeName: string,
     primaryKey: string,
@@ -27,13 +44,20 @@ function ObjectInspectorBody({
   selectedObject,
   objectTypes,
   loading,
-  expandObject,
+  searchAroundPreview,
+  searchAroundLoading,
+  previewSearchAround,
+  addNeighboursToGraph,
   editProperty,
   createLink,
 }: InspectorBodyProps) {
   const [drafts, setDrafts] = useState<Record<string, string>>(
     () => selectedObject.properties,
   );
+  const [aroundQuery, setAroundQuery] = useState("");
+  const [aroundLimit, setAroundLimit] = useState(10);
+  const [searchedOnce, setSearchedOnce] = useState(false);
+
   const [linkName, setLinkName] = useState("manual_link");
   const [targetType, setTargetType] = useState("");
   const [targetPk, setTargetPk] = useState("");
@@ -48,6 +72,16 @@ function ObjectInspectorBody({
   const pkColumn = currentMeta?.primaryKey;
   const effectiveTargetType = targetType || objectTypes[0]?.name || "";
 
+  const runSearchAround = () => {
+    setSearchedOnce(true);
+    void previewSearchAround(
+      selectedObject.typeName,
+      selectedObject.primaryKey,
+      aroundQuery,
+      aroundLimit,
+    );
+  };
+
   return (
     <aside className={styles.panel}>
       <div className={styles.header}>
@@ -56,19 +90,98 @@ function ObjectInspectorBody({
       </div>
 
       <div className={styles.body}>
-        <button
-          type="button"
-          className={styles.primaryBtn}
-          disabled={loading}
-          onClick={() =>
-            void expandObject(
-              selectedObject.typeName,
-              selectedObject.primaryKey,
-            )
-          }
-        >
-          Search Around (раскрыть связи)
-        </button>
+        <div className={styles.sectionTitle}>Search Around (умный поиск связей)</div>
+        <div className={styles.propCard}>
+          <div className={styles.propRow}>
+            <input
+              className={styles.input}
+              placeholder="Фильтр (город, имя, ключ)..."
+              value={aroundQuery}
+              onChange={(e) => setAroundQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  runSearchAround();
+                }
+              }}
+            />
+            <select
+              className={styles.limitSelect}
+              value={aroundLimit}
+              aria-label="Лимит связей"
+              onChange={(e) => setAroundLimit(Number(e.target.value))}
+            >
+              <option value={5}>5</option>
+              <option value={10}>10</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            disabled={searchAroundLoading}
+            onClick={runSearchAround}
+          >
+            {searchAroundLoading ? "Поиск..." : "Найти связи"}
+          </button>
+
+          {searchedOnce && !searchAroundLoading && searchAroundPreview.length === 0 && (
+            <div className={styles.hint}>Подходящих связей не найдено</div>
+          )}
+
+          {searchAroundPreview.map((group) => (
+            <div key={`${group.linkName}:${group.typeName}`} className={styles.propCard}>
+              <div className={styles.groupHeader}>
+                <span>
+                  {group.linkName} → {group.typeName} ({group.objects.length}/
+                  {group.totalCount})
+                </span>
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  onClick={() =>
+                    addNeighboursToGraph(
+                      selectedObject.typeName,
+                      selectedObject.primaryKey,
+                      group.linkName,
+                      group.objects,
+                    )
+                  }
+                >
+                  + Все ({group.objects.length})
+                </button>
+              </div>
+
+              <div className={styles.matchList}>
+                {group.objects.map((obj) => (
+                  <div
+                    key={`${obj.typeName}:${obj.primaryKey}`}
+                    className={styles.matchRow}
+                  >
+                    <span className={styles.matchTitle} title={obj.primaryKey}>
+                      {obj.title}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.secondaryBtn}
+                      onClick={() =>
+                        addNeighboursToGraph(
+                          selectedObject.typeName,
+                          selectedObject.primaryKey,
+                          group.linkName,
+                          [obj],
+                        )
+                      }
+                    >
+                      +
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
 
         <div className={styles.sectionTitle}>Свойства (Actions)</div>
         {Object.entries(selectedObject.properties).map(([prop, value]) => {
@@ -173,7 +286,10 @@ export function ObjectInspector() {
   const selectedObject = useOntologyStore((s) => s.selectedObject);
   const objectTypes = useOntologyStore((s) => s.objectTypes);
   const loading = useOntologyStore((s) => s.loading);
-  const expandObject = useOntologyStore((s) => s.expandObject);
+  const searchAroundPreview = useOntologyStore((s) => s.searchAroundPreview);
+  const searchAroundLoading = useOntologyStore((s) => s.searchAroundLoading);
+  const previewSearchAround = useOntologyStore((s) => s.previewSearchAround);
+  const addNeighboursToGraph = useOntologyStore((s) => s.addNeighboursToGraph);
   const editProperty = useOntologyStore((s) => s.editProperty);
   const createLink = useOntologyStore((s) => s.createLink);
 
@@ -193,7 +309,10 @@ export function ObjectInspector() {
       selectedObject={selectedObject}
       objectTypes={objectTypes}
       loading={loading}
-      expandObject={expandObject}
+      searchAroundPreview={searchAroundPreview}
+      searchAroundLoading={searchAroundLoading}
+      previewSearchAround={previewSearchAround}
+      addNeighboursToGraph={addNeighboursToGraph}
       editProperty={editProperty}
       createLink={createLink}
     />

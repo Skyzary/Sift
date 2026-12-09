@@ -11,6 +11,7 @@ import { getActionService, getOntologyService } from "@/services";
 import type {
   ObjectInstance,
   ObjectTypeMeta,
+  SearchAroundGroup,
 } from "@/services/ontology-service";
 import type { AuditLogEntry } from "@/storage/project-db";
 import { downloadBlob } from "@/utils/download";
@@ -40,6 +41,8 @@ interface OntologyStore {
   nodes: OntologyFlowNode[];
   edges: Edge[];
   selectedObject: ObjectInstance | null;
+  searchAroundPreview: SearchAroundGroup[];
+  searchAroundLoading: boolean;
   auditLog: AuditLogEntry[];
   layoutVersion: number;
   loading: boolean;
@@ -52,6 +55,18 @@ interface OntologyStore {
   loadOntology: () => Promise<void>;
   search: (typeName: string, query: string) => Promise<void>;
   focusObject: (instance: ObjectInstance) => Promise<void>;
+  previewSearchAround: (
+    typeName: string,
+    primaryKey: string,
+    query?: string,
+    limit?: number,
+  ) => Promise<void>;
+  addNeighboursToGraph: (
+    centerType: string,
+    centerPk: string,
+    linkName: string,
+    objects: ObjectInstance[],
+  ) => void;
   expandObject: (typeName: string, primaryKey: string) => Promise<void>;
   editProperty: (
     typeName: string,
@@ -77,6 +92,8 @@ const EMPTY_ONTOLOGY_STATE = {
   nodes: [] as OntologyFlowNode[],
   edges: [] as Edge[],
   selectedObject: null as ObjectInstance | null,
+  searchAroundPreview: [] as SearchAroundGroup[],
+  searchAroundLoading: false,
   auditLog: [] as AuditLogEntry[],
   layoutVersion: 0,
   loading: false,
@@ -191,15 +208,79 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         position: { x: 320, y: 220 },
         data: { instance },
       };
-      set({ nodes: [...get().nodes, nextNode], selectedObject: instance });
+      set({
+        nodes: [...get().nodes, nextNode],
+        selectedObject: instance,
+        searchAroundPreview: [],
+      });
     } else {
       set({
         nodes: get().nodes.map((n) =>
           n.id === id ? { ...n, data: { instance } } : n,
         ),
         selectedObject: instance,
+        searchAroundPreview: [],
       });
     }
+  },
+
+  previewSearchAround: async (typeName, primaryKey, query = "", limit = 10) => {
+    set({ searchAroundLoading: true, error: null });
+    try {
+      const groups = await getOntologyService().searchAround(typeName, primaryKey, {
+        query,
+        limit,
+      });
+      set({ searchAroundPreview: groups, searchAroundLoading: false });
+    } catch (error) {
+      set({
+        searchAroundLoading: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  },
+
+  addNeighboursToGraph: (centerType, centerPk, linkName, objects) => {
+    const centerId = instanceNodeId(centerType, centerPk);
+    let nextNodes = [...get().nodes];
+    let nextEdges = [...get().edges];
+
+    for (const obj of objects) {
+      const nid = instanceNodeId(obj.typeName, obj.primaryKey);
+      if (!nextNodes.some((n) => n.id === nid)) {
+        nextNodes.push({
+          id: nid,
+          type: "objectInstance",
+          position: { x: 0, y: 0 },
+          data: { instance: obj },
+        });
+      } else {
+        nextNodes = nextNodes.map((n) =>
+          n.id === nid ? { ...n, data: { instance: obj } } : n,
+        );
+      }
+
+      const edgeId = `${centerId}->${nid}:${linkName}`;
+      if (!nextEdges.some((e) => e.id === edgeId)) {
+        nextEdges = addEdge(
+          {
+            id: edgeId,
+            source: centerId,
+            target: nid,
+            label: linkName,
+          },
+          nextEdges,
+        );
+      }
+    }
+
+    set({
+      nodes: computeLayeredLayout(nextNodes, nextEdges, {
+        horizontalGap: 320,
+        verticalGap: 110,
+      }),
+      edges: nextEdges,
+    });
   },
 
   expandObject: async (typeName, primaryKey) => {
@@ -380,6 +461,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     }
   },
   autoLayout: () => {
+<<<<<<< HEAD
     const { nodes, edges, layoutVersion } = get();
     if (nodes.length === 0) {
       return;
@@ -394,6 +476,25 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       return;
     }
     set({ nodes: nextNodes, layoutVersion: layoutVersion + 1 });
+=======
+    const { nodes, edges } = get();
+    set({ nodes: computeLayeredLayout(nodes, edges) });
+  },
+
+  reset: () => {
+    set({
+      objectTypes: [],
+      searchResults: [],
+      nodes: [],
+      edges: [],
+      selectedObject: null,
+      searchAroundPreview: [],
+      searchAroundLoading: false,
+      auditLog: [],
+      loading: false,
+      error: null,
+    });
+>>>>>>> 81f5c02 (feat(ontology): add smart filtering, limit, and selective adding to Search Around)
   },
 }));
 
