@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { GraphEdge, GraphNode } from "../types";
 import { TestDuck } from "./duck";
 
-describe("PR F: advanced SQL nodes", () => {
+describe("advanced SQL nodes", () => {
   let duck: TestDuck;
   let salesCsv: string;
   let wideCsv: string;

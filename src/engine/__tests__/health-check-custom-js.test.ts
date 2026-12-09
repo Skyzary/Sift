@@ -10,7 +10,7 @@ import { compilePipelineToSql } from "../sql-compiler";
 import type { GraphEdge, GraphNode } from "../types";
 import { TestDuck } from "./duck";
 
-describe("PR G: healthCheck & customJs materialization", () => {
+describe("healthCheck & customJs materialization", () => {
   let duck: TestDuck;
   let recordsCsv: string;
   let tmpDir: string;

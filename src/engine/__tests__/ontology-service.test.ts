@@ -9,7 +9,7 @@ import { objectTypeNodeDef } from "../nodes/object-type";
 import type { GraphEdge, GraphNode } from "../types";
 import { TestDuck } from "./duck";
 
-describe("PR H: Ontology layer, Actions & Explorer service", () => {
+describe("Ontology layer, Actions & Explorer service", () => {
   let duck: TestDuck;
   let customersCsv: string;
   let ordersCsv: string;

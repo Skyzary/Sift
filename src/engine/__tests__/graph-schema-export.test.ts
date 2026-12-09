@@ -24,7 +24,7 @@ import { compilePipelineToSql } from "../sql-compiler";
 import type { GraphEdge, GraphNode } from "../types";
 import { TestDuck } from "./duck";
 
-describe("PR E: graph-schema, export, persistence & store", () => {
+describe("graph-schema, export, persistence & store", () => {
   let duck: TestDuck;
   let exportDir: string;
   let sampleCsv: string;

@@ -3,7 +3,7 @@ import { joinNodeDef } from "../nodes/join";
 import type { GraphEdge, GraphNode, JoinType } from "../types";
 import { TestDuck } from "./duck";
 
-describe("PR D: join and union nodes", () => {
+describe("join and union nodes", () => {
   let duck: TestDuck;
   let customersCsv: string;
   let ordersCsv: string;

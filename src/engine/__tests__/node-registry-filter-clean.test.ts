@@ -20,7 +20,7 @@ import type {
 } from "../types";
 import { TestDuck } from "./duck";
 
-describe("PR B: node registry, dag, filter & clean", () => {
+describe("node registry, dag, filter & clean", () => {
   let duck: TestDuck;
   let usersCsv: string;
 

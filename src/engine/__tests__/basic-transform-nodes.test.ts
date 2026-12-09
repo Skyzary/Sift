@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { GraphEdge, GraphNode } from "../types";
 import { TestDuck } from "./duck";
 
-describe("PR C: basic transform nodes", () => {
+describe("basic transform nodes", () => {
   let duck: TestDuck;
   let ordersCsv: string;
 
