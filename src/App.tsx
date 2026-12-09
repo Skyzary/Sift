@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ChangeEvent } from "react";
+import InspectorPanel from "@/components/inspector-panel/inspector-panel";
 import PipelineCanvas from "@/components/pipeline-canvas/pipeline-canvas";
 import PreviewPanel from "@/components/preview-panel/preview-panel";
 import { usePipelineStore } from "@/store/use-pipeline-store";
@@ -49,9 +50,12 @@ export function App() {
         />
       </header>
 
-      <main className={styles.canvasArea}>
-        <PipelineCanvas />
-      </main>
+      <div className={styles.workspace}>
+        <main className={styles.canvasArea}>
+          <PipelineCanvas />
+        </main>
+        <InspectorPanel />
+      </div>
 
       <section className={styles.previewArea}>
         <PreviewPanel />

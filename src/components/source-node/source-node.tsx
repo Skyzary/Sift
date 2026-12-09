@@ -9,6 +9,10 @@ import styles from "./source-node.module.css";
 function SourceNodeComponent({ id, data, selected }: NodeProps<PipelineNode>) {
   const removeNode = usePipelineStore((state) => state.removeNode);
 
+  if (data.kind !== "source") {
+    return null;
+  }
+
   return (
     <div className={`${styles.node} ${selected ? styles.selected : ""}`}>
       <div className={styles.header}>

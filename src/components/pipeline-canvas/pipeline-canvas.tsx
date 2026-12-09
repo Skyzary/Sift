@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, type DragEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   Background,
   Controls,
@@ -9,11 +16,13 @@ import {
   type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import ContextMenu from "@/components/context-menu/context-menu";
+import SourceNode from "@/components/source-node/source-node";
+import TransformNode from "@/components/transform-node/transform-node";
 import {
   usePipelineStore,
   type PipelineNode,
 } from "@/store/use-pipeline-store";
-import SourceNode from "@/components/source-node/source-node";
 import styles from "./pipeline-canvas.module.css";
 
 const SUPPORTED_EXTENSIONS = [".csv", ".json", ".parquet"] as const;
@@ -26,9 +35,19 @@ const isSupportedFile = (fileName: string): boolean => {
 
 const nodeTypes = {
   source: SourceNode,
+  filter: TransformNode,
+  clean: TransformNode,
 };
 
+interface MenuState {
+  x: number;
+  y: number;
+  sourceNodeId?: string;
+}
+
 function PipelineCanvasInner() {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
   const nodes = usePipelineStore((s) => s.nodes);
   const edges = usePipelineStore((s) => s.edges);
   const isRestoring = usePipelineStore((s) => s.isRestoring);
@@ -37,6 +56,18 @@ function PipelineCanvasInner() {
   const onConnect = usePipelineStore((s) => s.onConnect);
   const selectNode = usePipelineStore((s) => s.selectNode);
   const importSourceFile = usePipelineStore((s) => s.importSourceFile);
+  const addTransformNode = usePipelineStore((s) => s.addTransformNode);
+
+  const openMenu = (
+    event: MouseEvent | ReactMouseEvent,
+    sourceNodeId?: string,
+  ) => {
+    event.preventDefault();
+    const bounds = wrapperRef.current?.getBoundingClientRect();
+    const x = bounds ? event.clientX - bounds.left : event.clientX;
+    const y = bounds ? event.clientY - bounds.top : event.clientY;
+    setMenu({ x, y, sourceNodeId });
+  };
 
   const { screenToFlowPosition, fitView } = useReactFlow<PipelineNode>();
   const wasRestoringRef = useRef(false);
@@ -103,17 +134,20 @@ function PipelineCanvasInner() {
 
   const handleNodeClick: NodeMouseHandler<PipelineNode> = useCallback(
     (_, node) => {
+      setMenu(null);
       void selectNode(node.id);
     },
     [selectNode],
   );
 
   const handlePaneClick = useCallback(() => {
+    setMenu(null);
     void selectNode(null);
   }, [selectNode]);
 
   return (
     <div
+      ref={wrapperRef}
       className={styles.wrapper}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
@@ -127,16 +161,36 @@ function PipelineCanvasInner() {
         onConnect={onConnect}
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
+        onPaneContextMenu={(event) => openMenu(event)}
+        onNodeContextMenu={(event, node: PipelineNode) =>
+          openMenu(event, node.id)
+        }
         fitView
       >
         <Background gap={16} size={1} />
-        <Controls />
         <MiniMap />
+        <Controls />
       </ReactFlow>
+
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          sourceNodeId={menu.sourceNodeId}
+          onSelect={(kind) =>
+            void addTransformNode(
+              kind,
+              menu.sourceNodeId ? undefined : { x: menu.x, y: menu.y },
+              menu.sourceNodeId,
+            )
+          }
+          onClose={() => setMenu(null)}
+        />
+      )}
 
       {nodes.length === 0 && (
         <div className={styles.dropHint}>
-          Перетащите CSV, JSON или Parquet сюда (или нажмите «Импорт файла» сверху)
+          Перетащите CSV, JSON или Parquet сюда (или ПКМ для добавления нод)
         </div>
       )}
     </div>
