@@ -1,9 +1,7 @@
 import type { JsonNodeData, JsonOpType, JsonOperation } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnSelect, TextInput } from "./fields";
+import { ColumnSelect, makeId, nextUniqueAlias, TextInput } from "./fields";
 import styles from "./node-forms.module.css";
-
-const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 export interface JsonFormProps {
   data: JsonNodeData;
@@ -20,7 +18,10 @@ export function JsonForm({ data, inputSchemas, onChange }: JsonFormProps) {
       op: "json_extract",
       column: columns[0]?.column_name ?? "",
       path: "$.key",
-      alias: "extracted",
+      alias: nextUniqueAlias(
+        "extracted",
+        data.operations.map((o) => o.alias),
+      ),
     };
     onChange({ ...data, operations: [...data.operations, next] });
   };

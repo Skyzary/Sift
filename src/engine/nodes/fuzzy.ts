@@ -1,4 +1,8 @@
-import { escapeIdentifier } from "../sql-utils";
+import {
+  buildRightSelects,
+  escapeIdentifier,
+  makeUniqueColumnName,
+} from "../sql-utils";
 import type { FuzzyNodeData } from "../types";
 import { defineNode } from "./types";
 
@@ -38,23 +42,53 @@ export const fuzzyNodeDef = defineNode<FuzzyNodeData>({
         ? `jaro_winkler_similarity(${lExpr}, ${rExpr})`
         : `(1.0 - levenshtein(${lExpr}, ${rExpr})::DOUBLE / GREATEST(length(${lExpr}), length(${rExpr}), 1))`;
 
-    const leftCols = new Set(ctx.inputColumns.left ?? []);
+    const leftCols = ctx.inputColumns.left ?? [];
     const rightCols = ctx.inputColumns.right ?? [];
-    const suffix = data.rightSuffix || "_right";
+    const suffix = data.rightSuffix.trim() || "_right";
 
-    const rightSelects =
-      rightCols.length > 0
-        ? rightCols.map((col) => {
-            const id = escapeIdentifier(col);
-            return leftCols.has(col)
-              ? `r.${id} AS ${escapeIdentifier(`${col}${suffix}`)}`
-              : `r.${id}`;
-          })
-        : ["r.*"];
+    const allInputLower = new Set(
+      [...leftCols, ...rightCols].map((c) => c.toLowerCase()),
+    );
+    const lidCol = makeUniqueColumnName("__sift_lid", allInputLower);
+    const lidId = escapeIdentifier(lidCol);
+
+    let rightSelects: string[];
+    let usedLower: Set<string>;
+    if (rightCols.length > 0) {
+      const built = buildRightSelects(leftCols, rightCols, suffix, [lidCol]);
+      rightSelects = built.selects;
+      usedLower = built.usedLower;
+    } else {
+      usedLower = new Set(
+        [...leftCols, lidCol].map((c) => c.toLowerCase()),
+      );
+      if (usedLower.has(data.rightColumn.toLowerCase())) {
+        const keyAlias = makeUniqueColumnName(
+          data.rightColumn,
+          usedLower,
+          suffix,
+        );
+        const rightKeyId = escapeIdentifier(data.rightColumn);
+        rightSelects = [
+          `r.* EXCLUDE (${rightKeyId})`,
+          `r.${rightKeyId} AS ${escapeIdentifier(keyAlias)}`,
+        ];
+      } else {
+        rightSelects = ["r.*"];
+      }
+    }
+
+    const matchScoreCol = makeUniqueColumnName("match_score", usedLower);
+    const matchScoreId = escapeIdentifier(matchScoreCol);
 
     const threshold = Number.isFinite(data.threshold) ? data.threshold : 0.85;
+    const onCondition =
+      data.algorithm === "levenshtein" && threshold > 0
+        ? `ABS(length(${lExpr}) - length(${rExpr})) <= (1.0 - ${threshold}) * GREATEST(length(${lExpr}), length(${rExpr}), 1) AND ${scoreExpr} >= ${threshold}`
+        : `${scoreExpr} >= ${threshold}`;
+
     const qualify = data.keepBestOnly
-      ? ` QUALIFY ROW_NUMBER() OVER (PARTITION BY l.__sift_lid ORDER BY "match_score" DESC) = 1`
+      ? ` QUALIFY ROW_NUMBER() OVER (PARTITION BY l.${lidId} ORDER BY ${scoreExpr} DESC) = 1`
       : "";
 
     const cteA = `${ctx.cteName}_a`;
@@ -64,20 +98,22 @@ export const fuzzyNodeDef = defineNode<FuzzyNodeData>({
       ctes: [
         {
           name: cteA,
-          sql: `SELECT *, ROW_NUMBER() OVER () AS __sift_lid FROM ${leftCte}`,
+          sql: `SELECT *, ROW_NUMBER() OVER () AS ${lidId} FROM ${leftCte}`,
         },
         {
           name: cteB,
-          sql: `SELECT l.*, ${rightSelects.join(", ")}, ${scoreExpr} AS "match_score" FROM ${cteA} l JOIN ${rightCte} r ON ${scoreExpr} >= ${threshold}${qualify}`,
+          sql: `SELECT l.*, ${rightSelects.join(", ")}, ${scoreExpr} AS ${matchScoreId} FROM ${cteA} l JOIN ${rightCte} r ON ${onCondition}${qualify}`,
         },
         {
           name: ctx.cteName,
-          sql: `SELECT * EXCLUDE (__sift_lid) FROM ${cteB}`,
+          sql: `SELECT * EXCLUDE (${lidId}) FROM ${cteB}`,
         },
       ],
       outputs: { out: ctx.cteName },
     };
   },
-  summary: (data) =>
-    `${data.algorithm} >= ${Number(data.threshold).toFixed(2)}`,
+  summary: (data) => {
+    const t = Number(data.threshold);
+    return `${data.algorithm} >= ${Number.isFinite(t) ? t.toFixed(2) : "0.85"}`;
+  },
 });

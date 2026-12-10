@@ -42,6 +42,62 @@ export function formatSqlValue(raw: string, columnType?: string): string {
   return escapeSqlString(raw);
 }
 
+export function makeUniqueColumnName(
+  base: string,
+  usedLower: Set<string>,
+  suffix = "",
+): string {
+  const initial = `${base}${suffix}`;
+  if (!usedLower.has(initial.toLowerCase())) {
+    usedLower.add(initial.toLowerCase());
+    return initial;
+  }
+  let counter = 2;
+  let candidate = `${initial}_${counter}`;
+  while (usedLower.has(candidate.toLowerCase())) {
+    counter += 1;
+    candidate = `${initial}_${counter}`;
+  }
+  usedLower.add(candidate.toLowerCase());
+  return candidate;
+}
+
+export function buildRightSelects(
+  leftCols: string[],
+  rightCols: string[],
+  rightSuffix: string,
+  extraReserved: string[] = [],
+): { selects: string[]; usedLower: Set<string> } {
+  const suffix = rightSuffix.trim() || "_right";
+  const usedLower = new Set(
+    [...leftCols, ...extraReserved].map((c) => c.toLowerCase()),
+  );
+  const needsAlias = new Set<number>();
+
+  rightCols.forEach((col, idx) => {
+    const lower = col.toLowerCase();
+    if (usedLower.has(lower)) {
+      needsAlias.add(idx);
+    } else {
+      usedLower.add(lower);
+    }
+  });
+
+  const selects =
+    rightCols.length > 0
+      ? rightCols.map((col, idx) => {
+          const id = escapeIdentifier(col);
+          if (!needsAlias.has(idx)) {
+            return `r.${id}`;
+          }
+          const alias = makeUniqueColumnName(col, usedLower, suffix);
+          return `r.${id} AS ${escapeIdentifier(alias)}`;
+        })
+      : ["r.*"];
+
+  return { selects, usedLower };
+}
+
 const CTE_SUFFIXES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
 /**

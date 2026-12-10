@@ -5,10 +5,15 @@ import type {
   WindowOrderSpec,
 } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnMultiSelect, ColumnSelect, NumberInput, TextInput } from "./fields";
+import {
+  ColumnMultiSelect,
+  ColumnSelect,
+  makeId,
+  nextUniqueAlias,
+  NumberInput,
+  TextInput,
+} from "./fields";
 import styles from "./node-forms.module.css";
-
-const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 const WINDOW_FNS: WindowFn[] = [
   "ROW_NUMBER",
@@ -55,7 +60,10 @@ export function WindowForm({ data, inputSchemas, onChange }: WindowFormProps) {
       fn: "ROW_NUMBER",
       column: columns[0]?.column_name ?? "",
       offset: 1,
-      alias: `win_${data.functions.length + 1}`,
+      alias: nextUniqueAlias(
+        "win",
+        data.functions.map((f) => f.alias),
+      ),
     };
     onChange({ ...data, functions: [...data.functions, next] });
   };
@@ -118,6 +126,20 @@ export function WindowForm({ data, inputSchemas, onChange }: WindowFormProps) {
       <button type="button" className={styles.addButton} onClick={addOrder}>
         + Добавить сортировку
       </button>
+
+      {data.orderBy.filter((o) => o.column.trim().length > 0).length === 0 &&
+        data.functions.some(
+          (f) =>
+            f.fn === "RANK" ||
+            f.fn === "DENSE_RANK" ||
+            f.fn === "LAG" ||
+            f.fn === "LEAD",
+        ) && (
+          <div className={styles.hint}>
+            Для функций RANK, DENSE_RANK, LAG и LEAD необходимо указать
+            сортировку (ORDER BY).
+          </div>
+        )}
 
       {data.functions.map((fn, index) => {
         const needsCol =

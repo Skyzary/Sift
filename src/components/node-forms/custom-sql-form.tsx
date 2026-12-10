@@ -23,11 +23,21 @@ export function CustomSqlForm({
           ` Колонки: ${columns.map((c) => c.column_name).join(", ")}`}
       </div>
 
-      <textarea
-        className={styles.textarea}
-        value={data.sql}
-        onChange={(e) => onChange({ ...data, sql: e.target.value })}
-      />
+      <div className={styles.field}>
+        <span className={styles.fieldLabel}>SQL-запрос</span>
+        <textarea
+          className={styles.textarea}
+          value={data.sql}
+          placeholder="SELECT * FROM {{input}}"
+          onChange={(e) => onChange({ ...data, sql: e.target.value })}
+        />
+      </div>
+
+      {!data.sql.includes("{{input}}") && (
+        <div className={styles.hint}>
+          Запрос должен содержать плейсхолдер <code>{"{{input}}"}</code>.
+        </div>
+      )}
     </div>
   );
 }

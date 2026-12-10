@@ -1,4 +1,8 @@
-import { escapeIdentifier, escapeSqlString } from "../sql-utils";
+import {
+  escapeIdentifier,
+  escapeSqlString,
+  makeUniqueColumnName,
+} from "../sql-utils";
 import type { TimeSeriesNodeData } from "../types";
 import { defineNode } from "./types";
 
@@ -9,6 +13,7 @@ export const timeseriesNodeDef = defineNode<TimeSeriesNodeData>({
   category: "Продвинутые",
   inputs: ["in"],
   outputs: ["out"],
+  needsInputColumns: true,
   createData: () => ({
     kind: "timeseries",
     label: "Time Series",
@@ -31,7 +36,7 @@ export const timeseriesNodeDef = defineNode<TimeSeriesNodeData>({
     }
 
     const tCol = escapeIdentifier(data.timeColumn);
-    const tExpr = `CAST(${tCol} AS TIMESTAMP)`;
+    const tExpr = `TRY_CAST(${tCol} AS TIMESTAMP)`;
     const parts = data.partitionBy.filter((c) => c.trim().length > 0);
     const partitionClause =
       parts.length > 0
@@ -45,11 +50,24 @@ export const timeseriesNodeDef = defineNode<TimeSeriesNodeData>({
 
     switch (data.operation) {
       case "resample": {
-        const partSelects = parts.map(escapeIdentifier);
-        const aggSelects = vals.map(
-          (v) =>
-            `${data.aggregate}(${escapeIdentifier(v)}) AS ${escapeIdentifier(v)}`,
-        );
+        const timeColLower = data.timeColumn.toLowerCase();
+        const usedLower = new Set<string>([timeColLower]);
+        const uniqueParts = parts.filter((p) => {
+          const lower = p.toLowerCase();
+          if (usedLower.has(lower)) return false;
+          usedLower.add(lower);
+          return true;
+        });
+        const partSelects = uniqueParts.map(escapeIdentifier);
+        const aggSelects = vals.map((v) => {
+          const alias = usedLower.has(v.toLowerCase())
+            ? makeUniqueColumnName(
+                `${v}_${data.aggregate.toLowerCase()}`,
+                usedLower,
+              )
+            : makeUniqueColumnName(v, usedLower);
+          return `${data.aggregate}(${escapeIdentifier(v)}) AS ${escapeIdentifier(alias)}`;
+        });
         const selects = [
           `time_bucket(INTERVAL ${escapeSqlString(data.interval)}, ${tExpr}) AS ${tCol}`,
           ...partSelects,
@@ -59,7 +77,11 @@ export const timeseriesNodeDef = defineNode<TimeSeriesNodeData>({
         break;
       }
       case "moving_average": {
-        const win = Math.max(1, Math.floor(data.windowSize || 3));
+        const rawWin = Number(data.windowSize);
+        const win = Math.max(
+          1,
+          Math.floor(Number.isFinite(rawWin) ? rawWin : 3),
+        );
         const preceding = Math.max(0, win - 1);
         const maExprs = vals.map((v) => {
           const col = escapeIdentifier(v);
@@ -70,12 +92,17 @@ export const timeseriesNodeDef = defineNode<TimeSeriesNodeData>({
         break;
       }
       case "delta": {
+        const usedLower = new Set(
+          (ctx.inputColumns.in ?? []).map((c) => c.toLowerCase()),
+        );
         const deltaExprs = vals.map((v) => {
           const col = escapeIdentifier(v);
-          return `(${col} - LAG(${col}) OVER (${overClause})) AS ${escapeIdentifier(`${v}_delta`)}`;
+          const alias = makeUniqueColumnName(`${v}_delta`, usedLower);
+          return `(${col} - LAG(${col}) OVER (${overClause})) AS ${escapeIdentifier(alias)}`;
         });
+        const tDeltaAlias = makeUniqueColumnName("t_delta_sec", usedLower);
         deltaExprs.push(
-          `date_diff('second', LAG(${tExpr}) OVER (${overClause}), ${tExpr}) AS "t_delta_sec"`,
+          `date_diff('second', LAG(${tExpr}) OVER (${overClause}), ${tExpr}) AS ${escapeIdentifier(tDeltaAlias)}`,
         );
         sql = `SELECT *, ${deltaExprs.join(", ")} FROM ${parent}`;
         break;

@@ -87,6 +87,18 @@ export const windowNodeDef = defineNode<WindowNodeData>({
         : "";
 
     const validOrder = data.orderBy.filter((o) => o.column.trim().length > 0);
+    const needsOrder = validFns.some(
+      (f) =>
+        f.fn === "RANK" ||
+        f.fn === "DENSE_RANK" ||
+        f.fn === "LAG" ||
+        f.fn === "LEAD",
+    );
+    if (needsOrder && validOrder.length === 0) {
+      throw new Error(
+        `Нода "${data.label}": для функций RANK, DENSE_RANK, LAG, LEAD необходимо указать сортировку (ORDER BY)`,
+      );
+    }
     const orderClause =
       validOrder.length > 0
         ? `ORDER BY ${validOrder

@@ -1,8 +1,26 @@
 import { useEffect, useState } from "react";
+import type { PivotAggregate } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
 import styles from "./node-forms.module.css";
 
 export const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
+
+export const PIVOT_AGGREGATES: PivotAggregate[] = [
+  "SUM",
+  "AVG",
+  "MIN",
+  "MAX",
+  "COUNT",
+];
+
+export function nextUniqueAlias(prefix: string, existing: string[]): string {
+  const used = new Set(existing.map((a) => a.trim().toLowerCase()));
+  let idx = 1;
+  while (used.has(`${prefix}_${idx}`.toLowerCase())) {
+    idx += 1;
+  }
+  return `${prefix}_${idx}`;
+}
 
 interface ColumnSelectProps {
   label?: string;

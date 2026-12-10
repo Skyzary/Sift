@@ -5,7 +5,12 @@ import type {
   TimeSeriesOp,
 } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnMultiSelect, ColumnSelect, NumberInput } from "./fields";
+import {
+  ColumnMultiSelect,
+  ColumnSelect,
+  NumberInput,
+  PIVOT_AGGREGATES,
+} from "./fields";
 import styles from "./node-forms.module.css";
 
 const INTERVALS: TimeInterval[] = [
@@ -17,8 +22,6 @@ const INTERVALS: TimeInterval[] = [
   "1 week",
   "1 month",
 ];
-
-const AGGS: PivotAggregate[] = ["SUM", "AVG", "MIN", "MAX", "COUNT"];
 
 export interface TimeSeriesFormProps {
   data: TimeSeriesNodeData;
@@ -102,7 +105,7 @@ export function TimeSeriesForm({
                 })
               }
             >
-              {AGGS.map((agg) => (
+              {PIVOT_AGGREGATES.map((agg) => (
                 <option key={agg} value={agg}>
                   {agg}
                 </option>

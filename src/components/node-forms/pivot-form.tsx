@@ -1,9 +1,7 @@
 import type { PivotAggregate, PivotNodeData } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnMultiSelect, ColumnSelect } from "./fields";
+import { ColumnMultiSelect, ColumnSelect, PIVOT_AGGREGATES } from "./fields";
 import styles from "./node-forms.module.css";
-
-const AGGS: PivotAggregate[] = ["SUM", "AVG", "MIN", "MAX", "COUNT"];
 
 export interface PivotFormProps {
   data: PivotNodeData;
@@ -39,7 +37,7 @@ export function PivotForm({ data, inputSchemas, onChange }: PivotFormProps) {
             onChange({ ...data, aggregate: e.target.value as PivotAggregate })
           }
         >
-          {AGGS.map((agg) => (
+          {PIVOT_AGGREGATES.map((agg) => (
             <option key={agg} value={agg}>
               {agg}
             </option>
@@ -53,6 +51,10 @@ export function PivotForm({ data, inputSchemas, onChange }: PivotFormProps) {
         columns={columns}
         onChange={(groupBy) => onChange({ ...data, groupBy })}
       />
+      <div className={styles.hint}>
+        Если GROUP BY не выбран, DuckDB PIVOT автоматически группирует по всем
+        остальным колонкам таблицы.
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { escapeIdentifier } from "../sql-utils";
+import { buildRightSelects, escapeIdentifier } from "../sql-utils";
 import type { JoinNodeData, JoinType } from "../types";
 import { defineNode } from "./types";
 
@@ -88,37 +88,11 @@ export const joinNodeDef = defineNode<JoinNodeData>({
 
     const leftCols = ctx.inputColumns.left ?? [];
     const rightCols = ctx.inputColumns.right ?? [];
-    const suffix = data.rightSuffix.trim() || "_right";
-
-    const usedLower = new Set(leftCols.map((c) => c.toLowerCase()));
-    const needsAlias = new Set<number>();
-
-    rightCols.forEach((col, idx) => {
-      const lower = col.toLowerCase();
-      if (usedLower.has(lower)) {
-        needsAlias.add(idx);
-      } else {
-        usedLower.add(lower);
-      }
-    });
-
-    const rightSelects =
-      rightCols.length > 0
-        ? rightCols.map((col, idx) => {
-            const id = escapeIdentifier(col);
-            if (!needsAlias.has(idx)) {
-              return `r.${id}`;
-            }
-            let alias = `${col}${suffix}`;
-            let counter = 2;
-            while (usedLower.has(alias.toLowerCase())) {
-              alias = `${col}${suffix}_${counter}`;
-              counter += 1;
-            }
-            usedLower.add(alias.toLowerCase());
-            return `r.${id} AS ${escapeIdentifier(alias)}`;
-          })
-        : ["r.*"];
+    const { selects: rightSelects } = buildRightSelects(
+      leftCols,
+      rightCols,
+      data.rightSuffix,
+    );
 
     return {
       ctes: [

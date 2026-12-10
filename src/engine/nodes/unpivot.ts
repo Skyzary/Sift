@@ -9,6 +9,7 @@ export const unpivotNodeDef = defineNode<UnpivotNodeData>({
   category: "Продвинутые",
   inputs: ["in"],
   outputs: ["out"],
+  needsInputColumns: true,
   createData: () => ({
     kind: "unpivot",
     label: "Unpivot",
@@ -27,8 +28,33 @@ export const unpivotNodeDef = defineNode<UnpivotNodeData>({
       };
     }
 
-    const nameCol = escapeIdentifier(data.nameColumn.trim() || "name");
-    const valueCol = escapeIdentifier(data.valueColumn.trim() || "value");
+    const rawNameCol = data.nameColumn.trim() || "name";
+    const rawValueCol = data.valueColumn.trim() || "value";
+    if (rawNameCol.toLowerCase() === rawValueCol.toLowerCase()) {
+      throw new Error(
+        `Нода "${data.label}": имена колонок NAME ("${rawNameCol}") и VALUE ("${rawValueCol}") не должны совпадать`,
+      );
+    }
+
+    const unpivotedLower = new Set(cols.map((c) => c.toLowerCase()));
+    const keptLower = new Set(
+      (ctx.inputColumns.in ?? [])
+        .filter((c) => !unpivotedLower.has(c.toLowerCase()))
+        .map((c) => c.toLowerCase()),
+    );
+    if (keptLower.has(rawNameCol.toLowerCase())) {
+      throw new Error(
+        `Нода "${data.label}": колонка "${rawNameCol}" уже существует среди сохраняемых колонок`,
+      );
+    }
+    if (keptLower.has(rawValueCol.toLowerCase())) {
+      throw new Error(
+        `Нода "${data.label}": колонка "${rawValueCol}" уже существует среди сохраняемых колонок`,
+      );
+    }
+
+    const nameCol = escapeIdentifier(rawNameCol);
+    const valueCol = escapeIdentifier(rawValueCol);
     const colList = cols.map(escapeIdentifier).join(", ");
 
     const steps: ((prev: string) => string)[] = [];

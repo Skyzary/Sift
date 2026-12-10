@@ -2,6 +2,11 @@ import { escapeIdentifier } from "../sql-utils";
 import type { GeoNodeData } from "../types";
 import { defineNode } from "./types";
 
+function finiteOr(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export const geoNodeDef = defineNode<GeoNodeData>({
   kind: "geo",
   title: "Geo",
@@ -33,12 +38,12 @@ export const geoNodeDef = defineNode<GeoNodeData>({
       };
     }
 
-    const lat = `CAST(${escapeIdentifier(data.latColumn)} AS DOUBLE)`;
-    const lon = `CAST(${escapeIdentifier(data.lonColumn)} AS DOUBLE)`;
-    const refLat = Number(data.refLat) || 0;
-    const refLon = Number(data.refLon) || 0;
+    const lat = `TRY_CAST(${escapeIdentifier(data.latColumn)} AS DOUBLE)`;
+    const lon = `TRY_CAST(${escapeIdentifier(data.lonColumn)} AS DOUBLE)`;
+    const refLat = finiteOr(data.refLat, 0);
+    const refLon = finiteOr(data.refLon, 0);
 
-    const haversine = `(2 * 6371 * ASIN(SQRT(POWER(SIN(RADIANS(${lat} - ${refLat}) / 2), 2) + COS(RADIANS(${refLat})) * COS(RADIANS(${lat})) * POWER(SIN(RADIANS(${lon} - ${refLon}) / 2), 2))))`;
+    const haversine = `(2 * 6371 * ASIN(LEAST(1.0, SQRT(POWER(SIN(RADIANS(${lat} - ${refLat}) / 2), 2) + COS(RADIANS(${refLat})) * COS(RADIANS(${lat})) * POWER(SIN(RADIANS(${lon} - ${refLon}) / 2), 2)))))`;
     const alias = escapeIdentifier(data.alias.trim() || "distance_km");
 
     let sql: string;
@@ -46,12 +51,19 @@ export const geoNodeDef = defineNode<GeoNodeData>({
       case "distance":
         sql = `SELECT *, ${haversine} AS ${alias} FROM ${parent}`;
         break;
-      case "radius_filter":
-        sql = `SELECT *, ${haversine} AS ${alias} FROM ${parent} WHERE ${haversine} <= ${Number(data.radiusKm) || 0}`;
+      case "radius_filter": {
+        const radiusKm = finiteOr(data.radiusKm, 0);
+        sql = `SELECT * FROM (SELECT *, ${haversine} AS ${alias} FROM ${parent}) _geo WHERE ${alias} <= ${radiusKm}`;
         break;
-      case "bbox_filter":
-        sql = `SELECT * FROM ${parent} WHERE ${lat} BETWEEN ${Number(data.minLat)} AND ${Number(data.maxLat)} AND ${lon} BETWEEN ${Number(data.minLon)} AND ${Number(data.maxLon)}`;
+      }
+      case "bbox_filter": {
+        const minLat = finiteOr(data.minLat, -90);
+        const maxLat = finiteOr(data.maxLat, 90);
+        const minLon = finiteOr(data.minLon, -180);
+        const maxLon = finiteOr(data.maxLon, 180);
+        sql = `SELECT * FROM ${parent} WHERE ${lat} BETWEEN ${minLat} AND ${maxLat} AND ${lon} BETWEEN ${minLon} AND ${maxLon}`;
         break;
+      }
     }
 
     return {

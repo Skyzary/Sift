@@ -69,8 +69,14 @@ export function FuzzyForm({ data, inputSchemas, onChange }: FuzzyFormProps) {
       <TextInput
         label="Суффикс коллизий (right)"
         value={data.rightSuffix}
+        placeholder="_right"
         onChange={(rightSuffix) => onChange({ ...data, rightSuffix })}
       />
+
+      <div className={styles.hint}>
+        Нечёткое сопоставление сравнивает пары строк из обеих таблиц (O(|L| ×
+        |R|)). На больших таблицах предварительно отфильтруйте данные.
+      </div>
     </div>
   );
 }
