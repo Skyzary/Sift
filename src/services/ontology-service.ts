@@ -4,9 +4,7 @@ import { escapeIdentifier, escapeSqlString } from "@/engine/sql-utils";
 import type {
   GraphEdge,
   GraphNode,
-  LinkTypeNodeData,
   ObjectFkLink,
-  ObjectTypeNodeData,
 } from "@/engine/types";
 import {
   projectDb,
@@ -58,27 +56,44 @@ const defaultStorageAdapter: OntologyStorageAdapter = {
   getAuditLogsForType: (typeName) =>
     projectDb.auditLog.where("typeName").equals(typeName).toArray(),
   getManualLinksFor: async (typeName, pk) => {
-    const outgoing = await projectDb.manualLinks
-      .where("sourceType")
-      .equals(typeName)
-      .filter((l) => l.sourcePk === pk)
-      .toArray();
-    const incoming = await projectDb.manualLinks
-      .where("targetType")
-      .equals(typeName)
-      .filter((l) => l.targetPk === pk)
-      .toArray();
+    const [outgoing, incoming] = await Promise.all([
+      projectDb.manualLinks
+        .where("[sourceType+sourcePk]")
+        .equals([typeName, pk])
+        .toArray(),
+      projectDb.manualLinks
+        .where("[targetType+targetPk]")
+        .equals([typeName, pk])
+        .toArray(),
+    ]);
     return [...outgoing, ...incoming];
   },
 };
 
-export function sanitizeViewName(prefix: string, name: string): string {
-  const clean = name.trim().replace(/[^a-zA-Z0-9_]+/g, "_");
-  return `${prefix}${clean || "unnamed"}`;
+export function sanitizeViewName(
+  prefix: string,
+  name: string,
+  suffix?: string,
+): string {
+  const clean = name
+    .trim()
+    .replace(/[^a-zA-Z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const cleanSuffix = suffix
+    ? `_${suffix.replace(/[^a-zA-Z0-9_]+/g, "_")}`
+    : "";
+  return `${prefix}${clean || "unnamed"}${cleanSuffix}`;
 }
 
 function escapeLikePattern(q: string): string {
   return q.replace(/[%_\\]/g, "\\$&");
+}
+
+function toArrayBufferView(buffer: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (buffer.buffer instanceof ArrayBuffer) {
+    return buffer as Uint8Array<ArrayBuffer>;
+  }
+  return new Uint8Array(buffer);
 }
 
 export type OntologyDuckAdapter = Pick<
@@ -123,74 +138,94 @@ export class OntologyService {
     const nextObjectTypes = new Map<string, ObjectTypeMeta>();
     const nextLinkTypes = new Map<string, LinkTypeMeta>();
 
-    for (const node of nodes) {
-      if (node.data.kind !== "objectType" && node.data.kind !== "linkType") {
-        continue;
+    try {
+      let nodeIndex = 0;
+      for (const node of nodes) {
+        if (node.data.kind !== "objectType" && node.data.kind !== "linkType") {
+          continue;
+        }
+        nodeIndex += 1;
+
+        const materialized = await this.pipelineService.materializeForTarget(
+          nodes,
+          edges,
+          node.id,
+        );
+        const inputColumns = await this.pipelineService.resolveInputColumns(
+          nodes,
+          edges,
+          node.id,
+          materialized,
+        );
+        const { sql } = compilePipelineToSql(nodes, edges, node.id, {
+          inputColumns,
+          materialized,
+        });
+
+        const suffix = `${nodeIndex}_${node.id}`;
+
+        if (node.data.kind === "objectType") {
+          const data = node.data;
+          const name = data.name.trim();
+          if (nextObjectTypes.has(name)) {
+            throw new Error(`Дублирующееся имя Object Type: "${name}"`);
+          }
+          const viewName = sanitizeViewName("onto_obj_", name, suffix);
+          await this.duckDB.query(
+            `CREATE OR REPLACE TEMP VIEW ${escapeIdentifier(viewName)} AS ${sql}`,
+          );
+          const meta: ObjectTypeMeta = {
+            name,
+            viewName,
+            primaryKey: data.primaryKey.trim(),
+            titleColumn: data.titleColumn.trim() || data.primaryKey.trim(),
+            properties: data.properties,
+            links: data.links,
+          };
+          nextObjectTypes.set(meta.name, meta);
+        } else {
+          const data = node.data;
+          const name = data.name.trim();
+          if (nextLinkTypes.has(name)) {
+            throw new Error(`Дублирующееся имя Link Type: "${name}"`);
+          }
+          const viewName = sanitizeViewName("onto_link_", name, suffix);
+          await this.duckDB.query(
+            `CREATE OR REPLACE TEMP VIEW ${escapeIdentifier(viewName)} AS ${sql}`,
+          );
+          const meta: LinkTypeMeta = {
+            name,
+            viewName,
+            sourceObjectType: data.sourceObjectType.trim(),
+            sourceKey: data.sourceKey.trim(),
+            targetObjectType: data.targetObjectType.trim(),
+            targetKey: data.targetKey.trim(),
+          };
+          nextLinkTypes.set(meta.name, meta);
+        }
       }
 
-      const materialized = await this.pipelineService.materializeForTarget(
-        nodes,
-        edges,
-        node.id,
-      );
-      const inputColumns = await this.pipelineService.resolveInputColumns(
-        nodes,
-        edges,
-        node.id,
-        materialized,
-      );
-      const { sql } = compilePipelineToSql(nodes, edges, node.id, {
-        inputColumns,
-        materialized,
-      });
+      this.objectTypes = nextObjectTypes;
+      this.linkTypes = nextLinkTypes;
 
-      if (node.data.kind === "objectType") {
-        const data = node.data as ObjectTypeNodeData;
-        const viewName = sanitizeViewName("onto_", data.name);
-        await this.duckDB.query(
-          `CREATE OR REPLACE TEMP VIEW ${escapeIdentifier(viewName)} AS ${sql}`,
-        );
-        const meta: ObjectTypeMeta = {
-          name: data.name.trim(),
-          viewName,
-          primaryKey: data.primaryKey.trim(),
-          titleColumn: data.titleColumn.trim() || data.primaryKey.trim(),
-          properties: data.properties,
-          links: data.links,
-        };
-        nextObjectTypes.set(meta.name, meta);
-      } else {
-        const data = node.data as LinkTypeNodeData;
-        const viewName = sanitizeViewName("onto_link_", data.name);
-        await this.duckDB.query(
-          `CREATE OR REPLACE TEMP VIEW ${escapeIdentifier(viewName)} AS ${sql}`,
-        );
-        const meta: LinkTypeMeta = {
-          name: data.name.trim(),
-          viewName,
-          sourceObjectType: data.sourceObjectType.trim(),
-          sourceKey: data.sourceKey.trim(),
-          targetObjectType: data.targetObjectType.trim(),
-          targetKey: data.targetKey.trim(),
-        };
-        nextLinkTypes.set(meta.name, meta);
-      }
+      return {
+        objectTypes: this.getObjectTypes(),
+        linkTypes: this.getLinkTypes(),
+      };
+    } catch (error) {
+      this.objectTypes = new Map();
+      this.linkTypes = new Map();
+      throw error;
     }
-
-    this.objectTypes = nextObjectTypes;
-    this.linkTypes = nextLinkTypes;
-
-    return {
-      objectTypes: this.getObjectTypes(),
-      linkTypes: this.getLinkTypes(),
-    };
   }
 
   private async getOverridesMap(
     typeName: string,
   ): Promise<Map<string, Record<string, string>>> {
     const entries = await this.storage.getAuditLogsForType(typeName);
-    entries.sort((a, b) => a.timestamp - b.timestamp);
+    entries.sort(
+      (a, b) => a.timestamp - b.timestamp || (a.id ?? 0) - (b.id ?? 0),
+    );
 
     const map = new Map<string, Record<string, string>>();
     for (const entry of entries) {
@@ -218,6 +253,9 @@ export class OntologyService {
     }
     if (overrides) {
       for (const [k, v] of Object.entries(overrides)) {
+        if (k === meta.primaryKey) {
+          continue;
+        }
         properties[k] = v;
       }
     }
@@ -231,6 +269,17 @@ export class OntologyService {
     };
   }
 
+  private hydrateRows(
+    meta: ObjectTypeMeta,
+    rows: Record<string, unknown>[],
+    overridesMap: Map<string, Record<string, string>>,
+  ): ObjectInstance[] {
+    return rows.map((row) => {
+      const pk = String(row[meta.primaryKey] ?? "");
+      return this.toInstance(meta, row, overridesMap.get(pk));
+    });
+  }
+
   async searchObjects(
     typeName: string,
     query: string,
@@ -241,25 +290,70 @@ export class OntologyService {
       return [];
     }
 
-    const safeLimit = Math.max(1, Math.floor(limit));
+    const safeLimit = Number.isFinite(limit)
+      ? Math.max(1, Math.floor(limit))
+      : 50;
     const view = escapeIdentifier(meta.viewName);
     const titleCol = escapeIdentifier(meta.titleColumn);
+    const pkCol = escapeIdentifier(meta.primaryKey);
     const trimmed = query.trim();
 
-    const sql =
-      trimmed.length > 0
-        ? `SELECT * FROM ${view} WHERE CAST(${titleCol} AS VARCHAR) ILIKE ${escapeSqlString(`%${escapeLikePattern(trimmed)}%`)} ESCAPE '\\' LIMIT ${safeLimit}`
-        : `SELECT * FROM ${view} LIMIT ${safeLimit}`;
+    if (trimmed.length === 0) {
+      const [rows, overridesMap] = await Promise.all([
+        this.duckDB.query<Record<string, unknown>>(
+          `SELECT * FROM ${view} LIMIT ${safeLimit}`,
+        ),
+        this.getOverridesMap(typeName),
+      ]);
+      return this.hydrateRows(meta, rows, overridesMap);
+    }
 
-    const [rows, overridesMap] = await Promise.all([
-      this.duckDB.query<Record<string, unknown>>(sql),
-      this.getOverridesMap(typeName),
-    ]);
+    const overridesMap = await this.getOverridesMap(typeName);
+    const lowerQuery = trimmed.toLowerCase();
 
-    return rows.map((row) => {
-      const pk = String(row[meta.primaryKey] ?? "");
-      return this.toInstance(meta, row, overridesMap.get(pk));
-    });
+    const matchingOverridePks: string[] = [];
+    const excludedOverridePks: string[] = [];
+
+    for (const [pk, overrides] of overridesMap.entries()) {
+      if (meta.titleColumn in overrides) {
+        const overriddenTitle = overrides[meta.titleColumn] ?? "";
+        if (overriddenTitle.toLowerCase().includes(lowerQuery)) {
+          matchingOverridePks.push(pk);
+        }
+        // Exclude from SQL ILIKE so we neither duplicate matching overrides
+        // nor include rows whose original title matched but overridden title doesn't.
+        excludedOverridePks.push(pk);
+      }
+    }
+
+    const overrideInstances =
+      matchingOverridePks.length > 0
+        ? await this.fetchByPks(
+            typeName,
+            matchingOverridePks.slice(0, safeLimit),
+            overridesMap,
+          )
+        : [];
+
+    const remaining = safeLimit - overrideInstances.length;
+    if (remaining <= 0) {
+      return overrideInstances.slice(0, safeLimit);
+    }
+
+    const likeClause = `CAST(${titleCol} AS VARCHAR) ILIKE ${escapeSqlString(`%${escapeLikePattern(trimmed)}%`)} ESCAPE '\\'`;
+    const excludeClause =
+      excludedOverridePks.length > 0
+        ? ` AND CAST(${pkCol} AS VARCHAR) NOT IN (${excludedOverridePks.map(escapeSqlString).join(", ")})`
+        : "";
+
+    const rows = await this.duckDB.query<Record<string, unknown>>(
+      `SELECT * FROM ${view} WHERE ${likeClause}${excludeClause} LIMIT ${remaining}`,
+    );
+
+    return [
+      ...overrideInstances,
+      ...this.hydrateRows(meta, rows, overridesMap),
+    ].slice(0, safeLimit);
   }
 
   async getObject(
@@ -288,6 +382,7 @@ export class OntologyService {
   private async fetchByPks(
     typeName: string,
     pks: string[],
+    preloadedOverrides?: Map<string, Record<string, string>>,
   ): Promise<ObjectInstance[]> {
     const meta = this.objectTypes.get(typeName);
     if (!meta || pks.length === 0) {
@@ -307,13 +402,25 @@ export class OntologyService {
       this.duckDB.query<Record<string, unknown>>(
         `SELECT * FROM ${view} WHERE CAST(${pkCol} AS VARCHAR) IN (${inList})`,
       ),
-      this.getOverridesMap(typeName),
+      preloadedOverrides
+        ? Promise.resolve(preloadedOverrides)
+        : this.getOverridesMap(typeName),
     ]);
 
-    return rows.map((row) => {
-      const pk = String(row[meta.primaryKey] ?? "");
-      return this.toInstance(meta, row, overridesMap.get(pk));
-    });
+    return this.hydrateRows(meta, rows, overridesMap);
+  }
+
+  private async queryLinkTypePks(
+    viewName: string,
+    matchCol: string,
+    selectCol: string,
+    primaryKey: string,
+  ): Promise<string[]> {
+    const view = escapeIdentifier(viewName);
+    const rows = await this.duckDB.query<Record<string, unknown>>(
+      `SELECT CAST(${escapeIdentifier(selectCol)} AS VARCHAR) AS k FROM ${view} WHERE CAST(${escapeIdentifier(matchCol)} AS VARCHAR) = ${escapeSqlString(primaryKey)} LIMIT 50`,
+    );
+    return rows.map((r) => String(r.k ?? "")).filter(Boolean);
   }
 
   async searchAround(
@@ -348,44 +455,105 @@ export class OntologyService {
       }
     }
 
-    // 2. Incoming FK links from other Object Types
+    // 2. Incoming FK links from other Object Types (respecting FK overrides)
     for (const otherMeta of this.objectTypes.values()) {
-      for (const link of otherMeta.links) {
-        if (link.targetObjectType !== typeName) {
-          continue;
+      const matchingLinks = otherMeta.links.filter(
+        (link) => link.targetObjectType === typeName && link.foreignKey.trim(),
+      );
+      if (matchingLinks.length === 0) {
+        continue;
+      }
+
+      const overridesMap = await this.getOverridesMap(otherMeta.name);
+      const view = escapeIdentifier(otherMeta.viewName);
+      const pkCol = escapeIdentifier(otherMeta.primaryKey);
+
+      for (const link of matchingLinks) {
+        const fkName = link.foreignKey;
+        const fkCol = escapeIdentifier(fkName);
+
+        const overriddenMatchPks: string[] = [];
+        const overriddenExcludePks: string[] = [];
+        for (const [pk, ov] of overridesMap.entries()) {
+          if (fkName in ov) {
+            if (ov[fkName] === primaryKey) {
+              overriddenMatchPks.push(pk);
+            }
+            overriddenExcludePks.push(pk);
+          }
         }
-        const view = escapeIdentifier(otherMeta.viewName);
-        const fkCol = escapeIdentifier(link.foreignKey);
-        const rows = await this.duckDB.query<Record<string, unknown>>(
-          `SELECT * FROM ${view} WHERE CAST(${fkCol} AS VARCHAR) = ${escapeSqlString(primaryKey)} LIMIT 50`,
-        );
-        if (rows.length > 0) {
-          const overridesMap = await this.getOverridesMap(otherMeta.name);
+
+        const overrideObjects =
+          overriddenMatchPks.length > 0
+            ? await this.fetchByPks(
+                otherMeta.name,
+                overriddenMatchPks.slice(0, 50),
+                overridesMap,
+              )
+            : [];
+
+        const remaining = 50 - overrideObjects.length;
+        let sqlObjects: ObjectInstance[] = [];
+        if (remaining > 0) {
+          const excludeClause =
+            overriddenExcludePks.length > 0
+              ? ` AND CAST(${pkCol} AS VARCHAR) NOT IN (${overriddenExcludePks.map(escapeSqlString).join(", ")})`
+              : "";
+          const rows = await this.duckDB.query<Record<string, unknown>>(
+            `SELECT * FROM ${view} WHERE CAST(${fkCol} AS VARCHAR) = ${escapeSqlString(primaryKey)}${excludeClause} LIMIT ${remaining}`,
+          );
+          sqlObjects = this.hydrateRows(otherMeta, rows, overridesMap);
+        }
+
+        const objects = [...overrideObjects, ...sqlObjects];
+        if (objects.length > 0) {
           groups.push({
             linkName: link.name,
             typeName: otherMeta.name,
-            objects: rows.map((row) => {
-              const pk = String(row[otherMeta.primaryKey] ?? "");
-              return this.toInstance(otherMeta, row, overridesMap.get(pk));
-            }),
+            objects,
           });
         }
       }
     }
 
-    // 3. M:N Link Types in both directions
+    // 3. M:N Link Types in both directions (deduplicating self-referencing link types)
     for (const lt of this.linkTypes.values()) {
-      const view = escapeIdentifier(lt.viewName);
-      if (lt.sourceObjectType === typeName) {
-        const srcCol = escapeIdentifier(lt.sourceKey);
-        const tgtCol = escapeIdentifier(lt.targetKey);
-        const rows = await this.duckDB.query<Record<string, unknown>>(
-          `SELECT CAST(${tgtCol} AS VARCHAR) AS k FROM ${view} WHERE CAST(${srcCol} AS VARCHAR) = ${escapeSqlString(primaryKey)} LIMIT 50`,
+      const isSource = lt.sourceObjectType === typeName;
+      const isTarget = lt.targetObjectType === typeName;
+      if (!isSource && !isTarget) {
+        continue;
+      }
+
+      if (isSource && isTarget) {
+        const [outPks, inPks] = await Promise.all([
+          this.queryLinkTypePks(
+            lt.viewName,
+            lt.sourceKey,
+            lt.targetKey,
+            primaryKey,
+          ),
+          this.queryLinkTypePks(
+            lt.viewName,
+            lt.targetKey,
+            lt.sourceKey,
+            primaryKey,
+          ),
+        ]);
+        const objects = await this.fetchByPks(typeName, [...outPks, ...inPks]);
+        if (objects.length > 0) {
+          groups.push({ linkName: lt.name, typeName, objects });
+        }
+        continue;
+      }
+
+      if (isSource) {
+        const pks = await this.queryLinkTypePks(
+          lt.viewName,
+          lt.sourceKey,
+          lt.targetKey,
+          primaryKey,
         );
-        const objects = await this.fetchByPks(
-          lt.targetObjectType,
-          rows.map((r) => String(r.k ?? "")),
-        );
+        const objects = await this.fetchByPks(lt.targetObjectType, pks);
         if (objects.length > 0) {
           groups.push({
             linkName: lt.name,
@@ -393,17 +561,14 @@ export class OntologyService {
             objects,
           });
         }
-      }
-      if (lt.targetObjectType === typeName) {
-        const srcCol = escapeIdentifier(lt.sourceKey);
-        const tgtCol = escapeIdentifier(lt.targetKey);
-        const rows = await this.duckDB.query<Record<string, unknown>>(
-          `SELECT CAST(${srcCol} AS VARCHAR) AS k FROM ${view} WHERE CAST(${tgtCol} AS VARCHAR) = ${escapeSqlString(primaryKey)} LIMIT 50`,
+      } else if (isTarget) {
+        const pks = await this.queryLinkTypePks(
+          lt.viewName,
+          lt.targetKey,
+          lt.sourceKey,
+          primaryKey,
         );
-        const objects = await this.fetchByPks(
-          lt.sourceObjectType,
-          rows.map((r) => String(r.k ?? "")),
-        );
+        const objects = await this.fetchByPks(lt.sourceObjectType, pks);
         if (objects.length > 0) {
           groups.push({
             linkName: lt.name,
@@ -414,25 +579,36 @@ export class OntologyService {
       }
     }
 
-    // 4. Manual Links in IndexedDB
+    // 4. Manual Links in IndexedDB (grouped by linkName + targetType to avoid N+1)
     const manualLinks = await this.storage.getManualLinksFor(
       typeName,
       primaryKey,
     );
+    const manualBatches = new Map<
+      string,
+      { linkName: string; targetType: string; pks: string[] }
+    >();
     for (const ml of manualLinks) {
-      const targetType =
-        ml.sourceType === typeName && ml.sourcePk === primaryKey
-          ? ml.targetType
-          : ml.sourceType;
-      const targetPk =
-        ml.sourceType === typeName && ml.sourcePk === primaryKey
-          ? ml.targetPk
-          : ml.sourcePk;
-      const objects = await this.fetchByPks(targetType, [targetPk]);
+      const isOutgoing =
+        ml.sourceType === typeName && ml.sourcePk === primaryKey;
+      const targetType = isOutgoing ? ml.targetType : ml.sourceType;
+      const targetPk = isOutgoing ? ml.targetPk : ml.sourcePk;
+      const key = `${ml.linkName}\0${targetType}`;
+      const batch = manualBatches.get(key) ?? {
+        linkName: ml.linkName,
+        targetType,
+        pks: [],
+      };
+      batch.pks.push(targetPk);
+      manualBatches.set(key, batch);
+    }
+
+    for (const batch of manualBatches.values()) {
+      const objects = await this.fetchByPks(batch.targetType, batch.pks);
       if (objects.length > 0) {
         groups.push({
-          linkName: ml.linkName,
-          typeName: targetType,
+          linkName: batch.linkName,
+          typeName: batch.targetType,
           objects,
         });
       }
@@ -446,13 +622,40 @@ export class OntologyService {
     edges: GraphEdge[],
   ): Promise<{ fileName: string; blob: Blob }> {
     await this.build(nodes, edges);
-    const fileName = `sift_ontology_${Date.now()}.duckdb`;
-    const alias = escapeIdentifier("sift_onto");
+
+    // Check table name uniqueness across ObjectTypes and LinkTypes
+    const seenTableNames = new Set<string>();
+    for (const ot of this.objectTypes.values()) {
+      const key = ot.name.toLowerCase();
+      if (seenTableNames.has(key)) {
+        throw new Error(
+          `Конфликт имени таблицы при экспорте: "${ot.name}"`,
+        );
+      }
+      seenTableNames.add(key);
+    }
+    for (const lt of this.linkTypes.values()) {
+      const key = lt.name.toLowerCase();
+      if (seenTableNames.has(key)) {
+        throw new Error(
+          `Конфликт имени таблицы при экспорте: Link Type "${lt.name}" совпадает с именем Object Type`,
+        );
+      }
+      seenTableNames.add(key);
+    }
+
+    const ts = Date.now();
+    const uniqueSuffix = Math.random().toString(36).slice(2, 8);
+    const fileName = `sift_ontology_${ts}.duckdb`;
+    const dbAlias = `sift_onto_${ts}_${uniqueSuffix}`;
+    const alias = escapeIdentifier(dbAlias);
+    let attached = false;
 
     try {
       await this.duckDB.query(
         `ATTACH ${escapeSqlString(fileName)} AS ${alias}`,
       );
+      attached = true;
 
       for (const ot of this.objectTypes.values()) {
         await this.duckDB.query(
@@ -466,15 +669,23 @@ export class OntologyService {
       }
 
       await this.duckDB.query(`DETACH ${alias}`);
+      attached = false;
 
       const buffer = await this.duckDB.copyFileToBuffer(fileName);
-      const copy = new Uint8Array(buffer.byteLength);
-      copy.set(buffer);
       return {
         fileName,
-        blob: new Blob([copy], { type: "application/octet-stream" }),
+        blob: new Blob([toArrayBufferView(buffer)], {
+          type: "application/octet-stream",
+        }),
       };
     } finally {
+      if (attached) {
+        try {
+          await this.duckDB.query(`DETACH IF EXISTS ${alias}`);
+        } catch {
+          // Игнорируем ошибку отключения временной БД
+        }
+      }
       try {
         await this.duckDB.dropFile(fileName);
       } catch {

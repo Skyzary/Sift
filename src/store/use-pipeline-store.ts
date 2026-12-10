@@ -890,6 +890,19 @@ export const createPipelineStore = (
           }
         }
 
+        try {
+          const { projectDb } = await import("@/storage/project-db");
+          await projectDb.clearOntologyData();
+        } catch {
+          // IndexedDB may be unavailable in non-browser test environments
+        }
+        try {
+          const { useOntologyStore } = await import("./use-ontology-store");
+          useOntologyStore.getState().reset();
+        } catch {
+          // Ignore if ontology store cannot be reset
+        }
+
         set({
           nodes: nextNodes,
           edges: hydrated.edges,

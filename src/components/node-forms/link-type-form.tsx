@@ -1,5 +1,7 @@
+import { useId } from "react";
 import type { LinkTypeNodeData } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
+import { usePipelineStore } from "@/store/use-pipeline-store";
 import { ColumnSelect, TextInput } from "./fields";
 import styles from "./node-forms.module.css";
 
@@ -15,6 +17,17 @@ export function LinkTypeForm({
   onChange,
 }: LinkTypeFormProps) {
   const columns = inputSchemas.in ?? [];
+  const datalistId = useId();
+  const objectTypeNames = usePipelineStore((s) =>
+    Array.from(
+      new Set(
+        s.nodes
+          .filter((n) => n.data.kind === "objectType")
+          .map((n) => (n.data.kind === "objectType" ? n.data.name.trim() : ""))
+          .filter(Boolean),
+      ),
+    ),
+  );
 
   return (
     <div className={styles.section}>
@@ -29,6 +42,7 @@ export function LinkTypeForm({
         label="Исходный Object Type"
         value={data.sourceObjectType}
         placeholder="Customer"
+        list={datalistId}
         onChange={(sourceObjectType) => onChange({ ...data, sourceObjectType })}
       />
 
@@ -43,8 +57,15 @@ export function LinkTypeForm({
         label="Целевой Object Type"
         value={data.targetObjectType}
         placeholder="Tag"
+        list={datalistId}
         onChange={(targetObjectType) => onChange({ ...data, targetObjectType })}
       />
+
+      <datalist id={datalistId}>
+        {objectTypeNames.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
 
       <ColumnSelect
         label="Колонка целевого ключа"

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ObjectInstance, ObjectTypeMeta } from "@/services/ontology-service";
 import { useOntologyStore } from "@/store/use-ontology-store";
 import styles from "./object-inspector.module.css";
@@ -13,14 +13,14 @@ interface InspectorBodyProps {
     primaryKey: string,
     property: string,
     newValue: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   createLink: (input: {
     linkName: string;
     sourceType: string;
     sourcePk: string;
     targetType: string;
     targetPk: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
 }
 
 function ObjectInspectorBody({
@@ -38,6 +38,14 @@ function ObjectInspectorBody({
   const [targetType, setTargetType] = useState("");
   const [targetPk, setTargetPk] = useState("");
 
+  useEffect(() => {
+    setDrafts(selectedObject.properties);
+  }, [selectedObject.properties]);
+
+  const currentMeta = objectTypes.find(
+    (ot) => ot.name === selectedObject.typeName,
+  );
+  const pkColumn = currentMeta?.primaryKey;
   const effectiveTargetType = targetType || objectTypes[0]?.name || "";
 
   return (
@@ -63,34 +71,49 @@ function ObjectInspectorBody({
         </button>
 
         <div className={styles.sectionTitle}>Свойства (Actions)</div>
-        {Object.entries(selectedObject.properties).map(([prop, value]) => (
-          <div key={prop} className={styles.propCard}>
-            <span className={styles.propName}>{prop}</span>
-            <div className={styles.propRow}>
-              <input
-                className={styles.input}
-                value={drafts[prop] ?? value}
-                onChange={(e) =>
-                  setDrafts((prev) => ({ ...prev, [prop]: e.target.value }))
-                }
-              />
-              <button
-                type="button"
-                className={styles.secondaryBtn}
-                onClick={() =>
-                  void editProperty(
-                    selectedObject.typeName,
-                    selectedObject.primaryKey,
-                    prop,
-                    drafts[prop] ?? value,
-                  )
-                }
-              >
-                Сохранить
-              </button>
+        {Object.entries(selectedObject.properties).map(([prop, value]) => {
+          const isPk = prop === pkColumn;
+          const draftValue = drafts[prop] ?? value;
+          const isUnchanged = draftValue === value;
+          return (
+            <div key={prop} className={styles.propCard}>
+              <span className={styles.propName}>
+                {prop}
+                {isPk ? " (PK)" : ""}
+              </span>
+              <div className={styles.propRow}>
+                <input
+                  className={styles.input}
+                  value={isPk ? value : draftValue}
+                  readOnly={isPk}
+                  disabled={isPk}
+                  onChange={(e) => {
+                    if (!isPk) {
+                      setDrafts((prev) => ({ ...prev, [prop]: e.target.value }));
+                    }
+                  }}
+                />
+                {!isPk && (
+                  <button
+                    type="button"
+                    className={styles.secondaryBtn}
+                    disabled={loading || isUnchanged}
+                    onClick={() =>
+                      void editProperty(
+                        selectedObject.typeName,
+                        selectedObject.primaryKey,
+                        prop,
+                        draftValue,
+                      )
+                    }
+                  >
+                    Сохранить
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         <div className={styles.sectionTitle}>Создать связь (Action)</div>
         <div className={styles.propCard}>
@@ -120,6 +143,7 @@ function ObjectInspectorBody({
           <button
             type="button"
             className={styles.secondaryBtn}
+            disabled={loading}
             onClick={() => {
               if (!effectiveTargetType || !targetPk.trim()) {
                 return;
@@ -130,8 +154,11 @@ function ObjectInspectorBody({
                 sourcePk: selectedObject.primaryKey,
                 targetType: effectiveTargetType,
                 targetPk: targetPk.trim(),
+              }).then((ok) => {
+                if (ok) {
+                  setTargetPk("");
+                }
               });
-              setTargetPk("");
             }}
           >
             + Создать связь

@@ -1,5 +1,7 @@
+import { useId } from "react";
 import type { ObjectFkLink, ObjectTypeNodeData } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
+import { usePipelineStore } from "@/store/use-pipeline-store";
 import { ColumnMultiSelect, ColumnSelect, TextInput } from "./fields";
 import styles from "./node-forms.module.css";
 
@@ -17,6 +19,17 @@ export function ObjectTypeForm({
   onChange,
 }: ObjectTypeFormProps) {
   const columns = inputSchemas.in ?? [];
+  const datalistId = useId();
+  const objectTypeNames = usePipelineStore((s) =>
+    Array.from(
+      new Set(
+        s.nodes
+          .filter((n) => n.data.kind === "objectType")
+          .map((n) => (n.data.kind === "objectType" ? n.data.name.trim() : ""))
+          .filter(Boolean),
+      ),
+    ),
+  );
 
   const addLink = () => {
     const next: ObjectFkLink = {
@@ -100,12 +113,19 @@ export function ObjectTypeForm({
             label="Целевой Object Type"
             value={link.targetObjectType}
             placeholder="Customer"
+            list={datalistId}
             onChange={(targetObjectType) =>
               updateLink(link.id, { targetObjectType })
             }
           />
         </div>
       ))}
+
+      <datalist id={datalistId}>
+        {objectTypeNames.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
 
       <button type="button" className={styles.addButton} onClick={addLink}>
         + Добавить связь (FK)

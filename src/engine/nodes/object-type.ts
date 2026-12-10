@@ -51,7 +51,7 @@ export const objectTypeNodeDef = defineNode<ObjectTypeNodeData>({
       ctes: [
         {
           name: ctx.cteName,
-          sql: `SELECT DISTINCT ON (${pkSql}) ${colsSql} FROM ${parent} ORDER BY ${pkSql}`,
+          sql: `SELECT DISTINCT ON (${pkSql}) ${colsSql} FROM ${parent} WHERE ${pkSql} IS NOT NULL ORDER BY ${pkSql}`,
         },
       ],
       outputs: { out: ctx.cteName },

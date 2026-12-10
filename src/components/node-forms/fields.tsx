@@ -165,6 +165,7 @@ interface TextInputProps {
   label?: string;
   value: string;
   placeholder?: string;
+  list?: string;
   onChange: (value: string) => void;
 }
 
@@ -172,6 +173,7 @@ export function TextInput({
   label,
   value,
   placeholder,
+  list,
   onChange,
 }: TextInputProps) {
   return (
@@ -182,6 +184,7 @@ export function TextInput({
         className={styles.input}
         value={value}
         placeholder={placeholder}
+        list={list}
         onChange={(e) => onChange(e.target.value)}
       />
     </div>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Background,
   Controls,
@@ -31,8 +31,17 @@ function OntologyExplorerInner() {
 
   const [selectedType, setSelectedType] = useState("");
   const [query, setQuery] = useState("");
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeType = selectedType || objectTypes[0]?.name || "";
+
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current !== null) {
+        clearTimeout(searchTimerRef.current);
+      }
+    };
+  }, []);
 
   return (
     <div className={styles.root}>
@@ -69,8 +78,14 @@ function OntologyExplorerInner() {
               onChange={(e) => {
                 const nextQ = e.target.value;
                 setQuery(nextQ);
+                if (searchTimerRef.current !== null) {
+                  clearTimeout(searchTimerRef.current);
+                }
                 if (activeType) {
-                  void search(activeType, nextQ);
+                  searchTimerRef.current = setTimeout(() => {
+                    searchTimerRef.current = null;
+                    void search(activeType, nextQ);
+                  }, 200);
                 }
               }}
             />

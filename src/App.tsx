@@ -9,6 +9,22 @@ import { usePipelineStore } from "@/store/use-pipeline-store";
 import { useUiStore } from "@/store/use-ui-store";
 import styles from "./App.module.css";
 
+function OntologyExportButton() {
+  const exportOntologyModel = useOntologyStore((s) => s.exportOntologyModel);
+  const ontologyLoading = useOntologyStore((s) => s.loading);
+
+  return (
+    <button
+      type="button"
+      className={styles.secondaryButton}
+      disabled={ontologyLoading}
+      onClick={() => void exportOntologyModel()}
+    >
+      Экспорт модели (.duckdb)
+    </button>
+  );
+}
+
 export function App() {
   const activeView = useUiStore((s) => s.activeView);
   const setActiveView = useUiStore((s) => s.setActiveView);
@@ -22,8 +38,6 @@ export function App() {
   const projectInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadOntology = useOntologyStore((s) => s.loadOntology);
-  const exportOntologyModel = useOntologyStore((s) => s.exportOntologyModel);
-  const ontologyLoading = useOntologyStore((s) => s.loading);
 
   useEffect(() => {
     if (hasRestoredRef.current) {
@@ -100,14 +114,7 @@ export function App() {
 
         <div className={styles.actions}>
           {activeView === "ontology" ? (
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              disabled={ontologyLoading}
-              onClick={() => void exportOntologyModel()}
-            >
-              Экспорт модели (.duckdb)
-            </button>
+            <OntologyExportButton />
           ) : (
             <>
               <button

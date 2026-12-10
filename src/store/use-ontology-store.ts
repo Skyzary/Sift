@@ -6,14 +6,14 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import { create } from "zustand";
-import { actionService, ontologyService } from "@/services";
+import { getActionService, getOntologyService } from "@/services";
 import type {
   ObjectInstance,
   ObjectTypeMeta,
 } from "@/services/ontology-service";
 import type { AuditLogEntry } from "@/storage/project-db";
 import { downloadBlob } from "@/utils/download";
-import { usePipelineStore } from "./use-pipline-store";
+import { usePipelineStore } from "./use-pipeline-store";
 
 export interface ObjectInstanceNodeData extends Record<string, unknown> {
   instance: ObjectInstance;
@@ -24,6 +24,8 @@ export type OntologyFlowNode = Node<ObjectInstanceNodeData>;
 function instanceNodeId(typeName: string, primaryKey: string): string {
   return `${typeName}:${primaryKey}`;
 }
+
+let searchRequestId = 0;
 
 interface OntologyStore {
   objectTypes: ObjectTypeMeta[];
@@ -38,6 +40,7 @@ interface OntologyStore {
   onNodesChange: OnNodesChange<OntologyFlowNode>;
   onEdgesChange: OnEdgesChange<Edge>;
 
+  reset: () => void;
   loadOntology: () => Promise<void>;
   search: (typeName: string, query: string) => Promise<void>;
   focusObject: (instance: ObjectInstance) => Promise<void>;
@@ -47,27 +50,31 @@ interface OntologyStore {
     primaryKey: string,
     property: string,
     newValue: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   createLink: (input: {
     linkName: string;
     sourceType: string;
     sourcePk: string;
     targetType: string;
     targetPk: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   loadAuditLog: () => Promise<void>;
   exportOntologyModel: () => Promise<void>;
 }
 
-export const useOntologyStore = create<OntologyStore>((set, get) => ({
-  objectTypes: [],
-  searchResults: [],
-  nodes: [],
-  edges: [],
-  selectedObject: null,
-  auditLog: [],
+const EMPTY_ONTOLOGY_STATE = {
+  objectTypes: [] as ObjectTypeMeta[],
+  searchResults: [] as ObjectInstance[],
+  nodes: [] as OntologyFlowNode[],
+  edges: [] as Edge[],
+  selectedObject: null as ObjectInstance | null,
+  auditLog: [] as AuditLogEntry[],
   loading: false,
-  error: null,
+  error: null as string | null,
+};
+
+export const useOntologyStore = create<OntologyStore>((set, get) => ({
+  ...EMPTY_ONTOLOGY_STATE,
 
   onNodesChange: (changes) => {
     set({ nodes: changes.applyTo(get().nodes) });
@@ -77,10 +84,25 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     set({ edges: changes.applyTo(get().edges) });
   },
 
+  reset: () => {
+    searchRequestId += 1;
+    set({ ...EMPTY_ONTOLOGY_STATE });
+  },
+
   loadOntology: async () => {
-    set({ loading: true, error: null });
+    searchRequestId += 1;
+    set({
+      loading: true,
+      error: null,
+      nodes: [],
+      edges: [],
+      selectedObject: null,
+      searchResults: [],
+    });
     try {
       const { nodes, edges } = usePipelineStore.getState();
+      const ontologyService = getOntologyService();
+      const actionService = getActionService();
       const { objectTypes } = await ontologyService.build(nodes, edges);
       const auditLog = await actionService.getAuditLog();
 
@@ -97,6 +119,11 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       }
     } catch (error) {
       set({
+        objectTypes: [],
+        searchResults: [],
+        nodes: [],
+        edges: [],
+        selectedObject: null,
         loading: false,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -104,19 +131,26 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   },
 
   search: async (typeName, query) => {
+    const reqId = ++searchRequestId;
     if (!typeName) {
-      set({ searchResults: [] });
+      set({ searchResults: [], loading: false });
       return;
     }
     set({ loading: true, error: null });
     try {
-      const searchResults = await ontologyService.searchObjects(
+      const searchResults = await getOntologyService().searchObjects(
         typeName,
         query,
         50,
       );
+      if (reqId !== searchRequestId) {
+        return;
+      }
       set({ searchResults, loading: false });
     } catch (error) {
+      if (reqId !== searchRequestId) {
+        return;
+      }
       set({
         loading: false,
         error: error instanceof Error ? error.message : String(error),
@@ -149,12 +183,16 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   expandObject: async (typeName, primaryKey) => {
     set({ loading: true, error: null });
     try {
+      const ontologyService = getOntologyService();
       const groups = await ontologyService.searchAround(typeName, primaryKey);
       const centerId = instanceNodeId(typeName, primaryKey);
-      let nextNodes = [...get().nodes];
-      let nextEdges = [...get().edges];
 
-      let centerNode = nextNodes.find((n) => n.id === centerId);
+      const nodeMap = new Map<string, OntologyFlowNode>();
+      for (const n of get().nodes) {
+        nodeMap.set(n.id, n);
+      }
+
+      let centerNode = nodeMap.get(centerId);
       if (!centerNode) {
         const inst = await ontologyService.getObject(typeName, primaryKey);
         if (inst) {
@@ -164,7 +202,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
             position: { x: 320, y: 220 },
             data: { instance: inst },
           };
-          nextNodes.push(centerNode);
+          nodeMap.set(centerId, centerNode);
         }
       }
 
@@ -179,35 +217,42 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         }
       }
 
-      const radius = 260;
+      let nextEdges = [...get().edges];
+      const existingEdgeIds = new Set(nextEdges.map((e) => e.id));
+
+      const radius = Math.max(
+        260,
+        Math.round((flatNeighbours.length * 140) / (2 * Math.PI)),
+      );
+
       flatNeighbours.forEach((item, index) => {
         const nid = instanceNodeId(
           item.instance.typeName,
           item.instance.primaryKey,
         );
-        if (!nextNodes.some((n) => n.id === nid)) {
+        const existingNode = nodeMap.get(nid);
+        if (!existingNode) {
           const angle =
             (2 * Math.PI * index) / Math.max(1, flatNeighbours.length);
-          nextNodes = [
-            ...nextNodes,
-            {
-              id: nid,
-              type: "objectInstance",
-              position: {
-                x: Math.round(cx + radius * Math.cos(angle)),
-                y: Math.round(cy + radius * Math.sin(angle)),
-              },
-              data: { instance: item.instance },
+          nodeMap.set(nid, {
+            id: nid,
+            type: "objectInstance",
+            position: {
+              x: Math.round(cx + radius * Math.cos(angle)),
+              y: Math.round(cy + radius * Math.sin(angle)),
             },
-          ];
+            data: { instance: item.instance },
+          });
         } else {
-          nextNodes = nextNodes.map((n) =>
-            n.id === nid ? { ...n, data: { instance: item.instance } } : n,
-          );
+          nodeMap.set(nid, {
+            ...existingNode,
+            data: { instance: item.instance },
+          });
         }
 
         const edgeId = `${centerId}->${nid}:${item.linkName}`;
-        if (!nextEdges.some((e) => e.id === edgeId)) {
+        if (!existingEdgeIds.has(edgeId)) {
+          existingEdgeIds.add(edgeId);
           nextEdges = addEdge(
             {
               id: edgeId,
@@ -220,7 +265,11 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         }
       });
 
-      set({ nodes: nextNodes, edges: nextEdges, loading: false });
+      set({
+        nodes: Array.from(nodeMap.values()),
+        edges: nextEdges,
+        loading: false,
+      });
     } catch (error) {
       set({
         loading: false,
@@ -232,6 +281,8 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   editProperty: async (typeName, primaryKey, property, newValue) => {
     set({ error: null });
     try {
+      const actionService = getActionService();
+      const ontologyService = getOntologyService();
       await actionService.editProperty({
         typeName,
         primaryKey,
@@ -259,29 +310,34 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       } else {
         set({ auditLog });
       }
+      return true;
     } catch (error) {
       set({
         error: error instanceof Error ? error.message : String(error),
       });
+      return false;
     }
   },
 
   createLink: async (input) => {
     set({ error: null });
     try {
+      const actionService = getActionService();
       await actionService.createLink(input);
       const auditLog = await actionService.getAuditLog();
       set({ auditLog });
       await get().expandObject(input.sourceType, input.sourcePk);
+      return true;
     } catch (error) {
       set({
         error: error instanceof Error ? error.message : String(error),
       });
+      return false;
     }
   },
 
   loadAuditLog: async () => {
-    const auditLog = await actionService.getAuditLog();
+    const auditLog = await getActionService().getAuditLog();
     set({ auditLog });
   },
 
@@ -289,7 +345,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const { nodes, edges } = usePipelineStore.getState();
-      const { fileName, blob } = await ontologyService.exportOntologyDuckDb(
+      const { fileName, blob } = await getOntologyService().exportOntologyDuckDb(
         nodes,
         edges,
       );

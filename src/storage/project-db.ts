@@ -45,6 +45,16 @@ export class SiftDB extends Dexie {
       auditLog: "++id, timestamp, typeName, primaryKey",
       manualLinks: "++id, sourceType, sourcePk, targetType, targetPk",
     });
+    this.version(3).stores({
+      graphs: "id",
+      auditLog: "++id, timestamp, typeName, primaryKey, [typeName+primaryKey]",
+      manualLinks:
+        "++id, sourceType, sourcePk, targetType, targetPk, [sourceType+sourcePk], [targetType+targetPk]",
+    });
+  }
+
+  async clearOntologyData(): Promise<void> {
+    await Promise.all([this.auditLog.clear(), this.manualLinks.clear()]);
   }
 }
 

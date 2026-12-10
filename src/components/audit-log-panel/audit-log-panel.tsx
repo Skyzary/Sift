@@ -11,8 +11,11 @@ export function AuditLogPanel() {
         {auditLog.length === 0 ? (
           <div className={styles.empty}>Изменений пока нет</div>
         ) : (
-          auditLog.map((entry) => (
-            <div key={entry.id ?? entry.timestamp} className={styles.row}>
+          auditLog.map((entry, index) => (
+            <div
+              key={entry.id ?? `${entry.timestamp}-${index}`}
+              className={styles.row}
+            >
               <span className={styles.time}>
                 {new Date(entry.timestamp).toLocaleTimeString()}
               </span>
