@@ -39,12 +39,13 @@ export const cleanNodeDef = defineNode<CleanNodeData>({
 
       let { expr, isVarchar } = current;
 
+      if (rule.collapseSpaces) {
+        expr = `regexp_replace(CAST(${expr} AS VARCHAR), '\\s+', ' ', 'g')`;
+        isVarchar = true;
+      }
       if (rule.trim) {
         expr = `TRIM(CAST(${expr} AS VARCHAR))`;
         isVarchar = true;
-      }
-      if (rule.collapse_spaces) {
-        expr = `regexp_replace(CAST(${expr} AS VARCHAR), '\\s+', ' ', 'g')`;
       }
       if (rule.caseTransform === "lower") {
         expr = `LOWER(CAST(${expr} AS VARCHAR))`;
@@ -53,7 +54,7 @@ export const cleanNodeDef = defineNode<CleanNodeData>({
         expr = `UPPER(CAST(${expr} AS VARCHAR))`;
         isVarchar = true;
       } else if (rule.caseTransform === "title") {
-        expr = `(UPPER(LEFT(CAST(${expr} AS VARCHAR), 1)) || LOWER(SUBSTR(CAST(${expr} AS VARCHAR), 2)))`;
+        expr = `list_aggregate(list_transform(string_split(LOWER(CAST(${expr} AS VARCHAR)), ' '), lambda w: UPPER(LEFT(w, 1)) || SUBSTR(w, 2)), 'string_agg', ' ')`;
         isVarchar = true;
       }
       if (rule.coalesceValue !== "") {

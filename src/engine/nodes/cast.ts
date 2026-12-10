@@ -1,6 +1,15 @@
 import { escapeIdentifier } from "../sql-utils";
-import type { CastNodeData } from "../types";
+import type { CastNodeData, CastRule, CastTargetType } from "../types";
 import { defineNode } from "./types";
+
+const VALID_CAST_TYPES = new Set<CastTargetType>([
+  "VARCHAR",
+  "BIGINT",
+  "DOUBLE",
+  "DATE",
+  "TIMESTAMP",
+  "BOOLEAN",
+]);
 
 export const castNodeDef = defineNode<CastNodeData>({
   kind: "cast",
@@ -16,15 +25,25 @@ export const castNodeDef = defineNode<CastNodeData>({
   }),
   compile: (data, ctx) => {
     const parent = ctx.inputs.in!;
-    const valid = data.casts.filter((c) => c.column.trim().length > 0);
-    if (valid.length === 0) {
+    const deduped = new Map<string, CastRule>();
+    for (const c of data.casts) {
+      if (c.column.trim().length === 0) {
+        continue;
+      }
+      if (!VALID_CAST_TYPES.has(c.type)) {
+        throw new Error(`Недопустимый целевой тип Cast: ${String(c.type)}`);
+      }
+      deduped.set(c.column, c);
+    }
+
+    if (deduped.size === 0) {
       return {
         ctes: [{ name: ctx.cteName, sql: `SELECT * FROM ${parent}` }],
         outputs: { out: ctx.cteName },
       };
     }
 
-    const replacements = valid.map((c) => {
+    const replacements = Array.from(deduped.values()).map((c) => {
       const col = escapeIdentifier(c.column);
       const fn = c.tryCast ? "TRY_CAST" : "CAST";
       return `${fn}(${col} AS ${c.type}) AS ${col}`;

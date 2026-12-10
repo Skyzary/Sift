@@ -17,7 +17,7 @@ export function CleanForm({ data, inputSchemas, onChange }: CleanFormProps) {
       id: makeId("rule"),
       column: columns[0]?.column_name ?? "",
       trim: true,
-      collapse_spaces: false,
+      collapseSpaces: false,
       caseTransform: "none",
       coalesceValue: "",
     };
@@ -47,6 +47,7 @@ export function CleanForm({ data, inputSchemas, onChange }: CleanFormProps) {
             <button
               type="button"
               className={styles.removeButton}
+              aria-label="Удалить"
               onClick={() => removeRule(rule.id)}
             >
               ×
@@ -71,9 +72,9 @@ export function CleanForm({ data, inputSchemas, onChange }: CleanFormProps) {
           <label className={styles.checkboxLabel}>
             <input
               type="checkbox"
-              checked={Boolean(rule.collapse_spaces)}
+              checked={Boolean(rule.collapseSpaces)}
               onChange={(e) =>
-                updateRule(rule.id, { collapse_spaces: e.target.checked })
+                updateRule(rule.id, { collapseSpaces: e.target.checked })
               }
             />
             Сжать повторные пробелы

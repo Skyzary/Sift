@@ -4,10 +4,8 @@ import type {
   CastTargetType,
 } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnSelect } from "./fields";
+import { ColumnSelect, makeId } from "./fields";
 import styles from "./node-forms.module.css";
-
-const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 const CAST_TYPES: CastTargetType[] = [
   "VARCHAR",
@@ -57,6 +55,7 @@ export function CastForm({ data, inputSchemas, onChange }: CastFormProps) {
             <button
               type="button"
               className={styles.removeButton}
+              aria-label="Удалить"
               onClick={() => removeCast(item.id)}
             >
               ×
@@ -64,26 +63,31 @@ export function CastForm({ data, inputSchemas, onChange }: CastFormProps) {
           </div>
 
           <ColumnSelect
+            label="Колонка"
             value={item.column}
             columns={columns}
             onChange={(column) => updateCast(item.id, { column })}
           />
 
-          <select
-            className={styles.select}
-            value={item.type}
-            onChange={(e) =>
-              updateCast(item.id, {
-                type: e.target.value as CastTargetType,
-              })
-            }
-          >
-            {CAST_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>Целевой тип</span>
+            <select
+              className={styles.select}
+              aria-label="Целевой тип"
+              value={item.type}
+              onChange={(e) =>
+                updateCast(item.id, {
+                  type: e.target.value as CastTargetType,
+                })
+              }
+            >
+              {CAST_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <label className={styles.checkboxLabel}>
             <input

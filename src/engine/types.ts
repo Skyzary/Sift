@@ -38,7 +38,7 @@ export interface CleanRule {
   id: string;
   column: string;
   trim: boolean;
-  collapse_spaces?: boolean;
+  collapseSpaces?: boolean;
   caseTransform: "none" | "lower" | "upper" | "title";
   coalesceValue: string;
 }

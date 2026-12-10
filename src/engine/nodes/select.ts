@@ -19,21 +19,41 @@ export const selectNodeDef = defineNode<SelectNodeData>({
   compile: (data, ctx) => {
     const parent = ctx.inputs.in!;
     const renameMap = new Map<string, string>();
-    const validRenames = data.renames.filter(
-      (r) => r.from.trim() && r.to.trim(),
-    );
-    for (const r of validRenames) {
-      renameMap.set(r.from, r.to);
+    for (const r of data.renames) {
+      const from = r.from;
+      const to = r.to.trim();
+      if (from.trim() && to) {
+        renameMap.set(from, to);
+      }
     }
 
     if (data.mode === "keep") {
-      if (data.columns.length === 0) {
+      const keepCols = data.columns.filter((c) => c.trim().length > 0);
+      if (keepCols.length === 0) {
+        const renames = Array.from(renameMap.entries()).filter(
+          ([from, to]) => from !== to,
+        );
+        if (renames.length === 0) {
+          return {
+            ctes: [{ name: ctx.cteName, sql: `SELECT * FROM ${parent}` }],
+            outputs: { out: ctx.cteName },
+          };
+        }
+        const renameClauses = renames.map(
+          ([from, to]) =>
+            `${escapeIdentifier(from)} AS ${escapeIdentifier(to)}`,
+        );
         return {
-          ctes: [{ name: ctx.cteName, sql: `SELECT * FROM ${parent}` }],
+          ctes: [
+            {
+              name: ctx.cteName,
+              sql: `SELECT * RENAME (${renameClauses.join(", ")}) FROM ${parent}`,
+            },
+          ],
           outputs: { out: ctx.cteName },
         };
       }
-      const projections = data.columns.map((col) => {
+      const projections = keepCols.map((col) => {
         const to = renameMap.get(col);
         return to && to !== col
           ? `${escapeIdentifier(col)} AS ${escapeIdentifier(to)}`
@@ -51,15 +71,17 @@ export const selectNodeDef = defineNode<SelectNodeData>({
     }
 
     // drop mode
-    const excludeSet = new Set<string>(data.columns);
+    const excludeSet = new Set<string>(
+      data.columns.filter((c) => c.trim().length > 0),
+    );
     const renameSelects: string[] = [];
-    for (const r of validRenames) {
-      if (!excludeSet.has(r.from)) {
+    for (const [from, to] of renameMap.entries()) {
+      if (!excludeSet.has(from) && from !== to) {
         renameSelects.push(
-          `${escapeIdentifier(r.from)} AS ${escapeIdentifier(r.to)}`,
+          `${escapeIdentifier(from)} AS ${escapeIdentifier(to)}`,
         );
+        excludeSet.add(from);
       }
-      excludeSet.add(r.from);
     }
 
     if (excludeSet.size === 0) {

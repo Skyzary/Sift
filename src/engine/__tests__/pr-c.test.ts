@@ -106,7 +106,7 @@ describe("PR C: basic transform nodes", () => {
     expect(rows.map((r) => Number(r.doubled))).toEqual([200, 300, 400]);
   });
 
-  it("clean: supports collapse_spaces and title case", async () => {
+  it("clean: supports collapseSpaces and title case", async () => {
     const nodes: GraphNode[] = [
       { id: "src", data: { kind: "source", label: "orders", fileName: ordersCsv } },
       {
@@ -119,7 +119,7 @@ describe("PR C: basic transform nodes", () => {
               id: "1",
               column: "customer",
               trim: true,
-              collapse_spaces: true,
+              collapseSpaces: true,
               caseTransform: "title",
               coalesceValue: "",
             },
@@ -133,8 +133,8 @@ describe("PR C: basic transform nodes", () => {
       edges,
       "cln",
     );
-    expect(rows[0].customer).toBe("Alice smith");
-    expect(rows[2].customer).toBe("Bob jones");
+    expect(rows[0].customer).toBe("Alice Smith");
+    expect(rows[2].customer).toBe("Bob Jones");
   });
 
   it("deduplicate: keeps latest row per key with orderBy DESC", async () => {
@@ -191,5 +191,236 @@ describe("PR C: basic transform nodes", () => {
     expect(Number(okRow?.total_amount)).toBe(300);
     expect(Number(okRow?.count_all)).toBe(2);
     expect(Number(okRow?.count_distinct_customer)).toBe(2);
+  });
+
+  it("select: keep mode with empty columns still applies renames (last wins)", async () => {
+    const nodes: GraphNode[] = [
+      { id: "src", data: { kind: "source", label: "orders", fileName: ordersCsv } },
+      {
+        id: "sel",
+        data: {
+          kind: "select",
+          label: "Select",
+          mode: "keep",
+          columns: [],
+          renames: [
+            { id: "1", from: "amount", to: "first_name" },
+            { id: "2", from: "amount", to: " total_amt " },
+          ],
+        },
+      },
+    ];
+    const edges: GraphEdge[] = [{ source: "src", target: "sel" }];
+    const rows = await duck.runPipeline(nodes, edges, "sel");
+    expect(Object.keys(rows[0])).toContain("total_amt");
+    expect(Object.keys(rows[0])).not.toContain("amount");
+    expect(Object.keys(rows[0])).toContain("id");
+    expect(Number(rows[0].total_amt)).toBe(100);
+  });
+
+  it("cast: deduplicates rules per column (last wins) and supports strict CAST", async () => {
+    const nodes: GraphNode[] = [
+      { id: "src", data: { kind: "source", label: "orders", fileName: ordersCsv } },
+      {
+        id: "cst",
+        data: {
+          kind: "cast",
+          label: "Cast",
+          casts: [
+            { id: "1", column: "amount", type: "VARCHAR", tryCast: false },
+            { id: "2", column: "amount", type: "DOUBLE", tryCast: false },
+          ],
+        },
+      },
+    ];
+    const edges: GraphEdge[] = [{ source: "src", target: "cst" }];
+    const rows = await duck.runPipeline<{ amount: number }>(nodes, edges, "cst");
+    expect(rows.map((r) => Number(r.amount))).toEqual([100, 150, 200]);
+  });
+
+  it("formula: supports trailing SQL comment, overwrites existing column, and rejects semicolons", async () => {
+    const nodes: GraphNode[] = [
+      { id: "src", data: { kind: "source", label: "orders", fileName: ordersCsv } },
+      {
+        id: "frm",
+        data: {
+          kind: "formula",
+          label: "Formula",
+          fields: [
+            { id: "1", name: "amount", expression: '"amount" + 1 -- bump' },
+            { id: "2", name: "extra", expression: '"id" * 10 -- comment' },
+          ],
+        },
+      },
+      {
+        id: "sel",
+        data: {
+          kind: "select",
+          label: "Select",
+          mode: "keep",
+          columns: ["amount", "extra"],
+          renames: [],
+        },
+      },
+    ];
+    const edges: GraphEdge[] = [
+      { source: "src", target: "frm" },
+      { source: "frm", target: "sel" },
+    ];
+    const rows = await duck.runPipeline<{ amount: number; extra: number }>(
+      nodes,
+      edges,
+      "sel",
+    );
+    expect(rows.map((r) => Number(r.amount))).toEqual([101, 151, 201]);
+    expect(rows.map((r) => Number(r.extra))).toEqual([10, 20, 30]);
+
+    const badNodes: GraphNode[] = [
+      { id: "src", data: { kind: "source", label: "orders", fileName: ordersCsv } },
+      {
+        id: "frm",
+        data: {
+          kind: "formula",
+          label: "Formula",
+          fields: [{ id: "1", name: "x", expression: "1; DROP TABLE orders" }],
+        },
+      },
+    ];
+    await expect(
+      duck.runPipeline(badNodes, [{ source: "src", target: "frm" }], "frm"),
+    ).rejects.toThrow();
+  });
+
+  it("clean: collapses tabs/newlines before trim and handles title case on NULL/empty", async () => {
+    const wsCsv = duck.writeCsv(
+      "ws.csv",
+      'id,text\n1,"\t\n  hello\t\tworld \n "\n2,"   "\n3,\n',
+    );
+    const nodes: GraphNode[] = [
+      { id: "src", data: { kind: "source", label: "ws", fileName: wsCsv } },
+      {
+        id: "cln",
+        data: {
+          kind: "clean",
+          label: "Clean",
+          rules: [
+            {
+              id: "1",
+              column: "text",
+              trim: true,
+              collapseSpaces: true,
+              caseTransform: "title",
+              coalesceValue: "",
+            },
+          ],
+        },
+      },
+    ];
+    const rows = await duck.runPipeline<{ text: string | null }>(
+      nodes,
+      [{ source: "src", target: "cln" }],
+      "cln",
+    );
+    expect(rows.map((r) => r.text)).toEqual(["Hello World", "", null]);
+  });
+
+  it("deduplicate: supports keys=[], no orderBy, ASC, and orderBy matching key", async () => {
+    const dupCsv = duck.writeCsv(
+      "dups.csv",
+      ["k,v", "a,1", "a,1", "a,2", "b,3"].join("\n"),
+    );
+
+    const distinctAll = await duck.runPipeline(
+      [
+        { id: "src", data: { kind: "source", label: "dups", fileName: dupCsv } },
+        {
+          id: "d",
+          data: {
+            kind: "deduplicate",
+            label: "D",
+            keys: [],
+            orderBy: "",
+            orderDir: "ASC",
+          },
+        },
+      ],
+      [{ source: "src", target: "d" }],
+      "d",
+    );
+    expect(distinctAll.length).toBe(3);
+
+    const ascRows = await duck.runPipeline<{ k: string; v: number }>(
+      [
+        { id: "src", data: { kind: "source", label: "dups", fileName: dupCsv } },
+        {
+          id: "d",
+          data: {
+            kind: "deduplicate",
+            label: "D",
+            keys: ["k"],
+            orderBy: "v",
+            orderDir: "ASC",
+          },
+        },
+      ],
+      [{ source: "src", target: "d" }],
+      "d",
+    );
+    expect(Number(ascRows.find((r) => r.k === "a")?.v)).toBe(1);
+
+    const noOrderRows = await duck.runPipeline<{ k: string }>(
+      [
+        { id: "src", data: { kind: "source", label: "dups", fileName: dupCsv } },
+        {
+          id: "d",
+          data: {
+            kind: "deduplicate",
+            label: "D",
+            keys: ["k"],
+            orderBy: "",
+            orderDir: "ASC",
+          },
+        },
+      ],
+      [{ source: "src", target: "d" }],
+      "d",
+    );
+    expect(noOrderRows.length).toBe(2);
+  });
+
+  it("aggregate: works without groupBy, supports AVG/MIN/MAX/LIST, and handles Cyrillic columns without alias collisions", async () => {
+    const cyrCsv = duck.writeCsv(
+      "cyr.csv",
+      ["Клиент,Сумма", "Анна,10", "Анна,20", "Борис,30"].join("\n"),
+    );
+    const nodes: GraphNode[] = [
+      { id: "src", data: { kind: "source", label: "cyr", fileName: cyrCsv } },
+      {
+        id: "agg",
+        data: {
+          kind: "aggregate",
+          label: "Agg",
+          groupBy: [],
+          aggregations: [
+            { id: "1", column: "Сумма", fn: "AVG", alias: "" },
+            { id: "2", column: "Сумма", fn: "MIN", alias: "" },
+            { id: "3", column: "Сумма", fn: "MAX", alias: "" },
+            { id: "4", column: "Клиент", fn: "LIST", alias: "" },
+            { id: "5", column: "Сумма", fn: "AVG", alias: "" },
+          ],
+        },
+      },
+    ];
+    const rows = await duck.runPipeline<Record<string, unknown>>(
+      nodes,
+      [{ source: "src", target: "agg" }],
+      "agg",
+    );
+    expect(rows.length).toBe(1);
+    expect(Number(rows[0].avg_сумма)).toBe(20);
+    expect(Number(rows[0].min_сумма)).toBe(10);
+    expect(Number(rows[0].max_сумма)).toBe(30);
+    expect(Number(rows[0].avg_сумма_1)).toBe(20);
+    expect(rows[0].list_клиент).toBeDefined();
   });
 });

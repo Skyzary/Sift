@@ -1,9 +1,7 @@
 import type { FormulaField, FormulaNodeData } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { TextInput } from "./fields";
+import { makeId, TextInput } from "./fields";
 import styles from "./node-forms.module.css";
-
-const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 export interface FormulaFormProps {
   data: FormulaNodeData;
@@ -49,6 +47,7 @@ export function FormulaForm({ data, inputSchemas, onChange }: FormulaFormProps) 
             <button
               type="button"
               className={styles.removeButton}
+              aria-label="Удалить"
               onClick={() => removeField(field.id)}
             >
               ×

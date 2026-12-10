@@ -27,12 +27,22 @@ export const deduplicateNodeDef = defineNode<DeduplicateNodeData>({
       };
     }
 
-    const keyList = keys.map(escapeIdentifier).join(", ");
-    const orderParts = keys.map(escapeIdentifier);
-    if (data.orderBy.trim()) {
-      orderParts.push(
-        `${escapeIdentifier(data.orderBy.trim())} ${data.orderDir}`,
+    if (data.orderDir !== "ASC" && data.orderDir !== "DESC") {
+      throw new Error(
+        `Недопустимое направление сортировки: ${String(data.orderDir)}`,
       );
+    }
+
+    const keyList = keys.map(escapeIdentifier).join(", ");
+    const orderBy = data.orderBy.trim();
+    const orderByInKeys = orderBy.length > 0 && keys.includes(orderBy);
+    const orderParts = keys.map((k) =>
+      orderByInKeys && k === orderBy
+        ? `${escapeIdentifier(k)} ${data.orderDir}`
+        : escapeIdentifier(k),
+    );
+    if (orderBy && !orderByInKeys) {
+      orderParts.push(`${escapeIdentifier(orderBy)} ${data.orderDir}`);
     }
 
     return {

@@ -4,10 +4,8 @@ import type {
   AggregationSpec,
 } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnMultiSelect, ColumnSelect, TextInput } from "./fields";
+import { ColumnMultiSelect, ColumnSelect, makeId, TextInput } from "./fields";
 import styles from "./node-forms.module.css";
-
-const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 const AGG_FNS: AggregateFn[] = [
   "SUM",
@@ -35,7 +33,7 @@ export function AggregateForm({
   const addAgg = () => {
     const next: AggregationSpec = {
       id: makeId("agg"),
-      column: columns[0]?.column_name ?? "",
+      column: "",
       fn: "COUNT",
       alias: "",
     };
@@ -74,25 +72,30 @@ export function AggregateForm({
             <button
               type="button"
               className={styles.removeButton}
+              aria-label="Удалить"
               onClick={() => removeAgg(agg.id)}
             >
               ×
             </button>
           </div>
 
-          <select
-            className={styles.select}
-            value={agg.fn}
-            onChange={(e) =>
-              updateAgg(agg.id, { fn: e.target.value as AggregateFn })
-            }
-          >
-            {AGG_FNS.map((fn) => (
-              <option key={fn} value={fn}>
-                {fn}
-              </option>
-            ))}
-          </select>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>Функция</span>
+            <select
+              className={styles.select}
+              aria-label="Функция"
+              value={agg.fn}
+              onChange={(e) =>
+                updateAgg(agg.id, { fn: e.target.value as AggregateFn })
+              }
+            >
+              {AGG_FNS.map((fn) => (
+                <option key={fn} value={fn}>
+                  {fn}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <ColumnSelect
             label="Колонка"

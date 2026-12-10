@@ -1,16 +1,47 @@
 import { escapeIdentifier } from "../sql-utils";
-import type { AggregateNodeData, AggregationSpec } from "../types";
+import type {
+  AggregateFn,
+  AggregateNodeData,
+  AggregationSpec,
+} from "../types";
 import { defineNode } from "./types";
+
+const VALID_AGGREGATE_FNS = new Set<AggregateFn>([
+  "SUM",
+  "AVG",
+  "MIN",
+  "MAX",
+  "COUNT",
+  "COUNT_DISTINCT",
+  "LIST",
+]);
 
 function defaultAlias(spec: AggregationSpec): string {
   const colPart = spec.column.trim() ? spec.column.trim() : "all";
-  return `${spec.fn}_${colPart}`.toLowerCase().replace(/[^a-z0-9_]+/g, "_");
+  const sanitized = `${spec.fn}_${colPart}`
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_]+/gu, "_")
+    .replace(/^_+|_+$/g, "");
+  return sanitized || spec.fn.toLowerCase();
 }
 
-function compileAgg(spec: AggregationSpec): string {
-  const alias = escapeIdentifier(
-    spec.alias.trim() ? spec.alias.trim() : defaultAlias(spec),
-  );
+function uniqueAlias(base: string, used: Set<string>): string {
+  let candidate = base;
+  let suffix = 1;
+  while (used.has(candidate.toLowerCase())) {
+    candidate = `${base}_${suffix}`;
+    suffix += 1;
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+
+function compileAgg(spec: AggregationSpec, usedAliases: Set<string>): string {
+  if (!VALID_AGGREGATE_FNS.has(spec.fn)) {
+    throw new Error(`Недопустимая функция агрегации: ${String(spec.fn)}`);
+  }
+  const baseAlias = spec.alias.trim() ? spec.alias.trim() : defaultAlias(spec);
+  const alias = escapeIdentifier(uniqueAlias(baseAlias, usedAliases));
   if (spec.fn === "COUNT" && !spec.column.trim()) {
     return `COUNT(*) AS ${alias}`;
   }
@@ -48,9 +79,10 @@ export const aggregateNodeDef = defineNode<AggregateNodeData>({
       };
     }
 
+    const usedAliases = new Set<string>(groupCols.map((c) => c.toLowerCase()));
     const selectItems = [
       ...groupCols.map(escapeIdentifier),
-      ...validAggs.map(compileAgg),
+      ...validAggs.map((agg) => compileAgg(agg, usedAliases)),
     ];
 
     const groupClause =

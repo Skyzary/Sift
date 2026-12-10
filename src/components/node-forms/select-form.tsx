@@ -1,9 +1,7 @@
 import type { SelectNodeData, SelectRename } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnMultiSelect, ColumnSelect, TextInput } from "./fields";
+import { ColumnMultiSelect, ColumnSelect, makeId, TextInput } from "./fields";
 import styles from "./node-forms.module.css";
-
-const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 export interface SelectFormProps {
   data: SelectNodeData;
@@ -74,6 +72,7 @@ export function SelectForm({ data, inputSchemas, onChange }: SelectFormProps) {
             <button
               type="button"
               className={styles.removeButton}
+              aria-label="Удалить"
               onClick={() => removeRename(ren.id)}
             >
               ×
