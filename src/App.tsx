@@ -234,7 +234,7 @@ export function App() {
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept=".csv,.json,.parquet"
+                accept=".csv,.json,.parquet,.xlsx"
                 className={styles.fileInput}
                 tabIndex={-1}
                 aria-hidden="true"
