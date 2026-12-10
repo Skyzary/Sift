@@ -1,9 +1,8 @@
+import { useId } from "react";
 import type { JoinKeyPair, JoinNodeData, JoinType } from "@/engine/types";
-import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnSelect, TextInput } from "./fields";
+import { ColumnSelect, makeId, TextInput } from "./fields";
+import type { NodeFormProps } from "./index";
 import styles from "./node-forms.module.css";
-
-const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 const JOIN_TYPES: JoinType[] = [
   "INNER",
@@ -14,15 +13,14 @@ const JOIN_TYPES: JoinType[] = [
   "ANTI",
 ];
 
-export interface JoinFormProps {
-  data: JoinNodeData;
-  inputSchemas: Record<string, ColumnSchema[]>;
-  onChange: (next: JoinNodeData) => void;
-}
+export type JoinFormProps = NodeFormProps<JoinNodeData>;
 
 export function JoinForm({ data, inputSchemas, onChange }: JoinFormProps) {
+  const joinTypeId = useId();
   const leftColumns = inputSchemas.left ?? [];
   const rightColumns = inputSchemas.right ?? [];
+  const showsRightColumns =
+    data.joinType !== "SEMI" && data.joinType !== "ANTI";
 
   const addKey = () => {
     const next: JoinKeyPair = {
@@ -49,9 +47,19 @@ export function JoinForm({ data, inputSchemas, onChange }: JoinFormProps) {
 
   return (
     <div className={styles.section}>
+      {(leftColumns.length === 0 || rightColumns.length === 0) && (
+        <div className={styles.hint}>
+          Подключите оба входа: left ({leftColumns.length} кол.) и right (
+          {rightColumns.length} кол.).
+        </div>
+      )}
+
       <div className={styles.field}>
-        <span className={styles.fieldLabel}>Тип соединения</span>
+        <label htmlFor={joinTypeId} className={styles.fieldLabel}>
+          Тип соединения
+        </label>
         <select
+          id={joinTypeId}
           className={styles.select}
           value={data.joinType}
           onChange={(e) =>
@@ -66,12 +74,14 @@ export function JoinForm({ data, inputSchemas, onChange }: JoinFormProps) {
         </select>
       </div>
 
-      <TextInput
-        label="Суффикс при коллизии имён (right)"
-        value={data.rightSuffix}
-        placeholder="_right"
-        onChange={(rightSuffix) => onChange({ ...data, rightSuffix })}
-      />
+      {showsRightColumns && (
+        <TextInput
+          label="Суффикс при коллизии имён (right)"
+          value={data.rightSuffix}
+          placeholder="_right"
+          onChange={(rightSuffix) => onChange({ ...data, rightSuffix })}
+        />
+      )}
 
       {data.keys.map((pair, index) => (
         <div key={pair.id} className={styles.card}>
@@ -80,6 +90,8 @@ export function JoinForm({ data, inputSchemas, onChange }: JoinFormProps) {
             <button
               type="button"
               className={styles.removeButton}
+              aria-label={`Удалить ключ #${index + 1}`}
+              title="Удалить пару ключей"
               onClick={() => removeKey(pair.id)}
             >
               ×

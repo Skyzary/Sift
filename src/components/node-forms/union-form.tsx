@@ -1,12 +1,8 @@
 import type { UnionNodeData } from "@/engine/types";
-import type { ColumnSchema } from "@/services/dataset-service";
+import type { NodeFormProps } from "./index";
 import styles from "./node-forms.module.css";
 
-export interface UnionFormProps {
-  data: UnionNodeData;
-  inputSchemas: Record<string, ColumnSchema[]>;
-  onChange: (next: UnionNodeData) => void;
-}
+export type UnionFormProps = NodeFormProps<UnionNodeData>;
 
 export function UnionForm({ data, inputSchemas, onChange }: UnionFormProps) {
   const leftCols = inputSchemas.left?.length ?? 0;
