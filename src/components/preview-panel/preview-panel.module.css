@@ -27,13 +27,15 @@
 
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--font-size-xs);
 }
 
 .th {
   position: sticky;
   top: 0;
+  z-index: 1;
   background: var(--color-bg-header);
   text-align: left;
   padding: var(--space-2) var(--space-3);
@@ -66,4 +68,16 @@
 
 .tr:hover {
   background: var(--color-bg-hover);
+}
+
+.nullValue {
+  color: var(--color-text-subtle);
+  font-style: italic;
+}
+
+.emptyRow {
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
 }

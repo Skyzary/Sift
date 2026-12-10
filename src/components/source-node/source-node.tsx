@@ -1,11 +1,12 @@
+import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import {
   usePipelineStore,
   type PipelineNode,
-} from "@/store/use-pipline-store";
+} from "@/store/use-pipeline-store";
 import styles from "./source-node.module.css";
 
-export function SourceNode({ id, data, selected }: NodeProps<PipelineNode>) {
+function SourceNodeComponent({ id, data, selected }: NodeProps<PipelineNode>) {
   const removeNode = usePipelineStore((state) => state.removeNode);
 
   return (
@@ -15,7 +16,8 @@ export function SourceNode({ id, data, selected }: NodeProps<PipelineNode>) {
         <button
           type="button"
           title="Удалить источник"
-          className={styles.removeButton}
+          aria-label="Удалить источник"
+          className={`${styles.removeButton} nodrag`}
           onClick={(e) => {
             e.stopPropagation();
             void removeNode(id);
@@ -37,5 +39,8 @@ export function SourceNode({ id, data, selected }: NodeProps<PipelineNode>) {
     </div>
   );
 }
+
+export const SourceNode = memo(SourceNodeComponent);
+SourceNode.displayName = "SourceNode";
 
 export default SourceNode;

@@ -11,6 +11,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
+  padding: var(--space-4);
   pointer-events: none;
   color: var(--color-text-subtle);
   font-size: var(--font-size-md);

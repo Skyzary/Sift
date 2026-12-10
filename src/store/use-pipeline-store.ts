@@ -385,6 +385,13 @@ export const createPipelineStore = (
               }
             }
 
+            // Preserve any nodes added by the user while restoreAll() was in flight
+            for (const node of state.nodes) {
+              if (!restoredFileSet.has(node.data.fileName)) {
+                nextNodes.push(node);
+              }
+            }
+
             const validNodeIds = new Set(nextNodes.map((node) => node.id));
             const nextEdges = state.edges.filter(
               (edge) =>
