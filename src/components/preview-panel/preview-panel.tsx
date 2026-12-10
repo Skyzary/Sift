@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChartView } from "@/components/chart-view/chart-view";
 import type { ExportFormat } from "@/services/export-service";
 import { getNodeDefinition } from "@/store/node-meta";
 import { usePipelineStore } from "@/store/use-pipeline-store";
@@ -29,6 +30,7 @@ function formatCellValue(value: unknown): { text: string; isNull: boolean } {
 
 export function PreviewPanel() {
   const [showSql, setShowSql] = useState(false);
+  const [viewMode, setViewMode] = useState<"table" | "chart">("table");
 
   const selectedNodeId = usePipelineStore((s) => s.selectedNodeId);
   const selectedNodeData = usePipelineStore((s) =>
@@ -150,6 +152,27 @@ export function PreviewPanel() {
             </div>
           )}
 
+          <div className={styles.outputSwitch}>
+            <button
+              type="button"
+              className={`${styles.toggleBtn} ${
+                viewMode === "table" ? styles.toggleBtnActive : ""
+              }`}
+              onClick={() => setViewMode("table")}
+            >
+              Таблица
+            </button>
+            <button
+              type="button"
+              className={`${styles.toggleBtn} ${
+                viewMode === "chart" ? styles.toggleBtnActive : ""
+              }`}
+              onClick={() => setViewMode("chart")}
+            >
+              Диаграмма
+            </button>
+          </div>
+
           {previewSql && (
             <button
               type="button"
@@ -194,6 +217,8 @@ export function PreviewPanel() {
         <div className={styles.status}>Загрузка данных...</div>
       ) : previewSchema.length === 0 ? (
         <div className={styles.status}>Нет данных для отображения</div>
+      ) : viewMode === "chart" ? (
+        <ChartView rows={previewRows} schema={previewSchema} />
       ) : (
         <div
           ref={tableWrapperRef}
