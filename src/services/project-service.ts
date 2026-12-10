@@ -8,9 +8,11 @@ import { projectDb, type SiftDB } from "@/storage/project-db";
 const CURRENT_GRAPH_ID = "current";
 
 export class ProjectService {
-  private readonly db: Pick<SiftDB, "graphs">;
+  private readonly db: Pick<SiftDB, "graphs" | "tables" | "transaction">;
 
-  constructor(db: Pick<SiftDB, "graphs"> = projectDb) {
+  constructor(
+    db: Pick<SiftDB, "graphs" | "tables" | "transaction"> = projectDb,
+  ) {
     this.db = db;
   }
 
@@ -65,10 +67,11 @@ export class ProjectService {
   }
 
   async clearProject(): Promise<void> {
-    await Promise.all([
-      projectDb.graphs.clear(),
-      projectDb.auditLog.clear(),
-      projectDb.manualLinks.clear(),
-    ]);
+    const tables = this.db.tables;
+    await this.db.transaction("rw", tables, async () => {
+      for (const table of tables) {
+        await table.clear();
+      }
+    });
   }
 }

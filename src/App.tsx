@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import InspectorPanel from "@/components/inspector-panel/inspector-panel";
 import OntologyExplorer from "@/components/ontology-explorer/ontology-explorer";
 import PipelineCanvas from "@/components/pipeline-canvas/pipeline-canvas";
@@ -34,9 +34,11 @@ export function App() {
   const exportProjectFile = usePipelineStore((s) => s.exportProjectFile);
   const importProjectFile = usePipelineStore((s) => s.importProjectFile);
   const newProject = usePipelineStore((s) => s.newProject);
+  const isResetting = usePipelineStore((s) => s.isResetting);
   const hasRestoredRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectInputRef = useRef<HTMLInputElement | null>(null);
+  const [isNewProjectDialogOpen, setIsNewProjectDialogOpen] = useState(false);
 
   const loadOntology = useOntologyStore((s) => s.loadOntology);
   const resetOntology = useOntologyStore((s) => s.reset);
@@ -87,17 +89,28 @@ export function App() {
     e.target.value = "";
   };
 
-  const handleNewProject = () => {
-    const confirmed = window.confirm(
-      "Создать новый проект? Текущий граф, локальные файлы и журнал аудита будут очищены.",
-    );
-    if (!confirmed) {
+  const handleConfirmNewProject = async () => {
+    setIsNewProjectDialogOpen(false);
+    const ok = await newProject();
+    if (!ok) {
       return;
     }
-    resetOntology();
+    await resetOntology();
     setActiveView("pipeline");
-    void newProject();
   };
+
+  useEffect(() => {
+    if (!isNewProjectDialogOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsNewProjectDialogOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isNewProjectDialogOpen]);
 
   return (
     <div className={styles.app}>
@@ -127,6 +140,14 @@ export function App() {
         </div>
 
         <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            disabled={isResetting}
+            onClick={() => setIsNewProjectDialogOpen(true)}
+          >
+            {isResetting ? "Очистка…" : "Новый проект"}
+          </button>
           {activeView === "ontology" ? (
             <OntologyExportButton />
           ) : (
@@ -134,13 +155,7 @@ export function App() {
               <button
                 type="button"
                 className={styles.secondaryButton}
-                onClick={handleNewProject}
-              >
-                Новый проект
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryButton}
+                disabled={isResetting}
                 onClick={exportProjectFile}
               >
                 Сохранить проект (.json)
@@ -148,6 +163,7 @@ export function App() {
               <button
                 type="button"
                 className={styles.secondaryButton}
+                disabled={isResetting}
                 onClick={() => projectInputRef.current?.click()}
               >
                 Открыть проект
@@ -164,6 +180,7 @@ export function App() {
               <button
                 type="button"
                 className={styles.importButton}
+                disabled={isResetting}
                 onClick={() => fileInputRef.current?.click()}
               >
                 Импорт файла
@@ -198,6 +215,45 @@ export function App() {
         </>
       ) : (
         <OntologyExplorer />
+      )}
+
+      {isNewProjectDialogOpen && (
+        <div
+          className={styles.dialogBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-project-dialog-title"
+          onClick={() => setIsNewProjectDialogOpen(false)}
+        >
+          <div
+            className={styles.dialogCard}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="new-project-dialog-title" className={styles.dialogTitle}>
+              Создать новый проект?
+            </h2>
+            <p className={styles.dialogText}>
+              Текущий граф, локальные файлы и журнал аудита будут очищены.
+            </p>
+            <div className={styles.dialogActions}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => setIsNewProjectDialogOpen(false)}
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                className={styles.dangerButton}
+                disabled={isResetting}
+                onClick={() => void handleConfirmNewProject()}
+              >
+                Очистить и создать
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

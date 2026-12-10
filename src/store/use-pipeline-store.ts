@@ -31,6 +31,7 @@ import {
 } from "@/services/pipeline-service";
 import type { ProjectService } from "@/services/project-service";
 import { downloadBlob } from "@/utils/download";
+import { cancelPendingAutosave, syncAutosaveSignature } from "./persistence";
 
 const DEFAULT_PREVIEW_LIMIT = 500;
 const SOURCE_NODE_START_X = 80;
@@ -53,7 +54,8 @@ export type PipelineDataSetService = Pick<
 export type PipelinePreviewService = Pick<
   PipelineService,
   "getNodePreview" | "getInputSchemas"
->;
+> &
+  Partial<Pick<PipelineService, "clearJsCache">>;
 
 export type PipelineProjectService = Pick<
   ProjectService,
@@ -75,6 +77,7 @@ export interface PipelineStore {
   isLoadingPreview: boolean;
   isRestoring: boolean;
   isExporting: boolean;
+  isResetting: boolean;
   error: string | null;
 
   onNodesChange: OnNodesChange<PipelineNode>;
@@ -102,7 +105,7 @@ export interface PipelineStore {
   exportSelected: (format: ExportFormat) => Promise<void>;
   exportProjectFile: () => void;
   importProjectFile: (text: string) => Promise<void>;
-  newProject: () => Promise<void>;
+  newProject: () => Promise<boolean>;
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -294,6 +297,7 @@ export const createPipelineStore = (
     isLoadingPreview: false,
     isRestoring: false,
     isExporting: false,
+    isResetting: false,
     error: null,
 
     onNodesChange: (changes) => {
@@ -372,6 +376,9 @@ export const createPipelineStore = (
     },
 
     importSourceFile: async (file, position) => {
+      if (get().isResetting) {
+        return;
+      }
       if (!isValidFileName(file.name)) {
         set({ error: `Invalid file name: "${file.name}"` });
         return;
@@ -872,6 +879,9 @@ export const createPipelineStore = (
     },
 
     importProjectFile: async (text) => {
+      if (get().isResetting) {
+        return;
+      }
       cancelScheduledRefresh();
       previewRequestId += 1;
       set({ error: null });
@@ -927,22 +937,37 @@ export const createPipelineStore = (
     },
 
     newProject: async () => {
-      set({ error: null });
+      if (get().isResetting) {
+        return false;
+      }
+
+      cancelScheduledRefresh();
+      previewRequestId += 1;
+      cancelPendingAutosave();
+      set({ isResetting: true, error: null });
+
       try {
         const svc = resolveService();
         const files = await svc.listFiles();
         await Promise.all(files.map((name) => svc.removeFile(name)));
-        await resolveProjectService().clearProject();
+        await resolvePipelineService().clearJsCache?.();
 
         set({
           nodes: [],
           edges: [],
           ...EMPTY_PREVIEW_STATE,
+          isExporting: false,
+          isResetting: false,
         });
+        syncAutosaveSignature();
+        await resolveProjectService().clearProject();
+        return true;
       } catch (error) {
         set({
+          isResetting: false,
           error: getErrorMessage(error),
         });
+        return false;
       }
     },
   }));

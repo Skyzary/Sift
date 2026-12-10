@@ -131,6 +131,22 @@ export class OntologyService {
     return Array.from(this.linkTypes.values());
   }
 
+  async reset(): Promise<void> {
+    const viewNames = [
+      ...Array.from(this.objectTypes.values(), (t) => t.viewName),
+      ...Array.from(this.linkTypes.values(), (l) => l.viewName),
+    ];
+    this.objectTypes.clear();
+    this.linkTypes.clear();
+    await Promise.all(
+      viewNames.map((viewName) =>
+        this.duckDB
+          .query(`DROP VIEW IF EXISTS ${escapeIdentifier(viewName)}`)
+          .catch(() => {}),
+      ),
+    );
+  }
+
   async build(
     nodes: GraphNode[],
     edges: GraphEdge[],

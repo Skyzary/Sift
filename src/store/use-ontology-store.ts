@@ -26,6 +26,7 @@ function instanceNodeId(typeName: string, primaryKey: string): string {
 }
 
 let searchRequestId = 0;
+let ontologyRequestId = 0;
 
 interface OntologyStore {
   objectTypes: ObjectTypeMeta[];
@@ -40,7 +41,7 @@ interface OntologyStore {
   onNodesChange: OnNodesChange<OntologyFlowNode>;
   onEdgesChange: OnEdgesChange<Edge>;
 
-  reset: () => void;
+  reset: () => Promise<void>;
   loadOntology: () => Promise<void>;
   search: (typeName: string, query: string) => Promise<void>;
   focusObject: (instance: ObjectInstance) => Promise<void>;
@@ -60,7 +61,6 @@ interface OntologyStore {
   }) => Promise<boolean>;
   loadAuditLog: () => Promise<void>;
   exportOntologyModel: () => Promise<void>;
-  reset: () => void;
 }
 
 const EMPTY_ONTOLOGY_STATE = {
@@ -85,12 +85,15 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     set({ edges: changes.applyTo(get().edges) });
   },
 
-  reset: () => {
+  reset: async () => {
+    ontologyRequestId += 1;
     searchRequestId += 1;
     set({ ...EMPTY_ONTOLOGY_STATE });
+    await getOntologyService().reset();
   },
 
   loadOntology: async () => {
+    const reqId = ++ontologyRequestId;
     searchRequestId += 1;
     set({
       loading: true,
@@ -105,7 +108,13 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       const ontologyService = getOntologyService();
       const actionService = getActionService();
       const { objectTypes } = await ontologyService.build(nodes, edges);
+      if (reqId !== ontologyRequestId) {
+        return;
+      }
       const auditLog = await actionService.getAuditLog();
+      if (reqId !== ontologyRequestId) {
+        return;
+      }
 
       set({
         objectTypes,
@@ -119,6 +128,9 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         set({ searchResults: [] });
       }
     } catch (error) {
+      if (reqId !== ontologyRequestId) {
+        return;
+      }
       set({
         objectTypes: [],
         searchResults: [],
@@ -182,10 +194,14 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   },
 
   expandObject: async (typeName, primaryKey) => {
+    const reqId = ontologyRequestId;
     set({ loading: true, error: null });
     try {
       const ontologyService = getOntologyService();
       const groups = await ontologyService.searchAround(typeName, primaryKey);
+      if (reqId !== ontologyRequestId) {
+        return;
+      }
       const centerId = instanceNodeId(typeName, primaryKey);
 
       const nodeMap = new Map<string, OntologyFlowNode>();
@@ -196,6 +212,9 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       let centerNode = nodeMap.get(centerId);
       if (!centerNode) {
         const inst = await ontologyService.getObject(typeName, primaryKey);
+        if (reqId !== ontologyRequestId) {
+          return;
+        }
         if (inst) {
           centerNode = {
             id: centerId,
@@ -358,19 +377,6 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         error: error instanceof Error ? error.message : String(error),
       });
     }
-  },
-
-  reset: () => {
-    set({
-      objectTypes: [],
-      searchResults: [],
-      nodes: [],
-      edges: [],
-      selectedObject: null,
-      auditLog: [],
-      loading: false,
-      error: null,
-    });
   },
 }));
 

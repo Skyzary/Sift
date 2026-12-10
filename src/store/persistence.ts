@@ -14,6 +14,16 @@ type AutosaveStore = {
 type AutosaveProjectService = Pick<ProjectService, "saveGraph">;
 
 let activeUnsubscribe: (() => void) | null = null;
+let activeCancelPending: (() => void) | null = null;
+let activeSyncSignature: (() => void) | null = null;
+
+export function cancelPendingAutosave(): void {
+  activeCancelPending?.();
+}
+
+export function syncAutosaveSignature(): void {
+  activeSyncSignature?.();
+}
 
 function computeGraphSignature(
   state: Pick<PipelineStore, "nodes" | "edges">,
@@ -94,12 +104,21 @@ export function startAutosave(
     document.addEventListener("visibilitychange", handleVisibilityChange);
   }
 
-  const stop = () => {
-    unsubscribeStore();
+  const cancelPending = () => {
     if (saveTimer !== null) {
       clearTimeout(saveTimer);
       saveTimer = null;
     }
+  };
+
+  const syncSignature = () => {
+    cancelPending();
+    lastSignature = computeGraphSignature(store.getState());
+  };
+
+  const stop = () => {
+    unsubscribeStore();
+    cancelPending();
     if (typeof window !== "undefined") {
       window.removeEventListener("pagehide", handlePageHide);
     }
@@ -108,11 +127,15 @@ export function startAutosave(
     }
     if (store === usePipelineStore && activeUnsubscribe === stop) {
       activeUnsubscribe = null;
+      activeCancelPending = null;
+      activeSyncSignature = null;
     }
   };
 
   if (store === usePipelineStore) {
     activeUnsubscribe = stop;
+    activeCancelPending = cancelPending;
+    activeSyncSignature = syncSignature;
   }
 
   return stop;
