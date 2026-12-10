@@ -165,7 +165,7 @@ export function PreviewPanel() {
           <select
             className={styles.exportSelect}
             value=""
-            disabled={isExporting || isLoadingPreview}
+            disabled={isExporting || isLoadingPreview || Boolean(error)}
             aria-label="Экспорт результата"
             onChange={(e) => {
               const fmt = e.target.value as ExportFormat | "";

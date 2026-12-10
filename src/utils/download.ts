@@ -4,7 +4,12 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   a.href = url;
   a.download = fileName;
   document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
 }

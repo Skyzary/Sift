@@ -8,7 +8,8 @@ import {
 } from "@xyflow/react";
 import { create } from "zustand";
 import { wouldCreateCycle } from "@/engine/dag";
-import { getNodeDefinition } from "@/engine/nodes";
+import type { SerializedGraph } from "@/engine/graph-schema";
+import { getNodeDefinition, isRegisteredKind } from "@/engine/nodes";
 import type {
   CleanNodeData,
   FilterNodeData,
@@ -16,12 +17,20 @@ import type {
   PipelineNodeData,
   SourceNodeData,
 } from "@/engine/types";
-import { getDataSetService, getPipelineService } from "@/services";
+import {
+  getDataSetService,
+  getExportService,
+  getPipelineService,
+  getProjectService,
+} from "@/services";
 import type { ColumnSchema, DataSetService } from "@/services/dataset-service";
+import type { ExportFormat, ExportService } from "@/services/export-service";
 import {
   PipelineQueryError,
   type PipelineService,
 } from "@/services/pipeline-service";
+import type { ProjectService } from "@/services/project-service";
+import { downloadBlob } from "@/utils/download";
 
 const DEFAULT_PREVIEW_LIMIT = 500;
 const SOURCE_NODE_START_X = 80;
@@ -41,6 +50,13 @@ export type PipelinePreviewService = Pick<
   "getNodePreview" | "getInputSchemas"
 >;
 
+export type PipelineProjectService = Pick<
+  ProjectService,
+  "loadGraph" | "exportProjectJson" | "parseProjectJson"
+>;
+
+export type PipelineExportService = Pick<ExportService, "exportNode">;
+
 export interface PipelineStore {
   nodes: PipelineNode[];
   edges: Edge[];
@@ -53,6 +69,7 @@ export interface PipelineStore {
   inputSchemas: Record<string, ColumnSchema[]>;
   isLoadingPreview: boolean;
   isRestoring: boolean;
+  isExporting: boolean;
   error: string | null;
 
   onNodesChange: OnNodesChange<PipelineNode>;
@@ -76,6 +93,10 @@ export interface PipelineStore {
   setPreviewOutput: (handle: string | null) => Promise<void>;
   removeNode: (nodeId: string) => Promise<void>;
   restoreSources: () => Promise<void>;
+  restoreProject: () => Promise<boolean>;
+  exportSelected: (format: ExportFormat) => Promise<void>;
+  exportProjectFile: () => void;
+  importProjectFile: (text: string) => Promise<void>;
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -148,6 +169,58 @@ export const isValidPipelineConnection = (
   return true;
 };
 
+const EMPTY_PREVIEW_STATE = {
+  selectedNodeId: null as string | null,
+  previewRows: [] as Record<string, unknown>[],
+  previewSchema: [] as ColumnSchema[],
+  previewSql: null as string | null,
+  previewOutput: null as string | null,
+  inputSchemas: {} as Record<string, ColumnSchema[]>,
+  isLoadingPreview: false,
+  error: null as string | null,
+};
+
+function hydrateSerializedGraph(
+  graph: SerializedGraph,
+  availableSourceFiles?: Set<string>,
+): {
+  nodes: PipelineNode[];
+  edges: Edge[];
+  presentSourceFiles: Set<string>;
+  missingSourceFiles: string[];
+} {
+  const nodes: PipelineNode[] = [];
+  const presentSourceFiles = new Set<string>();
+  const missingSourceFiles: string[] = [];
+
+  for (const rawNode of graph.nodes) {
+    if (!isRegisteredKind(rawNode.data.kind) || rawNode.type !== rawNode.data.kind) {
+      continue;
+    }
+    if (rawNode.data.kind === "source") {
+      const { fileName } = rawNode.data;
+      if (availableSourceFiles && !availableSourceFiles.has(fileName)) {
+        missingSourceFiles.push(fileName);
+        continue;
+      }
+      presentSourceFiles.add(fileName);
+    }
+    nodes.push({
+      id: rawNode.id,
+      type: rawNode.data.kind,
+      position: rawNode.position,
+      data: rawNode.data,
+    });
+  }
+
+  const validNodeIds = new Set(nodes.map((n) => n.id));
+  const edges: Edge[] = graph.edges.filter(
+    (e) => validNodeIds.has(e.source) && validNodeIds.has(e.target),
+  );
+
+  return { nodes, edges, presentSourceFiles, missingSourceFiles };
+}
+
 export const createPipelineStore = (
   serviceProvider:
     | PipelineDataSetService
@@ -155,6 +228,12 @@ export const createPipelineStore = (
   pipelineServiceProvider:
     | PipelinePreviewService
     | (() => PipelinePreviewService) = getPipelineService,
+  projectServiceProvider:
+    | PipelineProjectService
+    | (() => PipelineProjectService) = getProjectService,
+  exportServiceProvider:
+    | PipelineExportService
+    | (() => PipelineExportService) = getExportService,
 ) => {
   const resolveService = (): PipelineDataSetService =>
     typeof serviceProvider === "function" ? serviceProvider() : serviceProvider;
@@ -162,10 +241,19 @@ export const createPipelineStore = (
     typeof pipelineServiceProvider === "function"
       ? pipelineServiceProvider()
       : pipelineServiceProvider;
+  const resolveProjectService = (): PipelineProjectService =>
+    typeof projectServiceProvider === "function"
+      ? projectServiceProvider()
+      : projectServiceProvider;
+  const resolveExportService = (): PipelineExportService =>
+    typeof exportServiceProvider === "function"
+      ? exportServiceProvider()
+      : exportServiceProvider;
 
   let previewRequestId = 0;
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let restorePromise: Promise<void> | null = null;
+  let restoreProjectPromise: Promise<boolean> | null = null;
   const importingFiles = new Set<string>();
   const removingNodeIds = new Set<string>();
 
@@ -199,6 +287,7 @@ export const createPipelineStore = (
     inputSchemas: {},
     isLoadingPreview: false,
     isRestoring: false,
+    isExporting: false,
     error: null,
 
     onNodesChange: (changes) => {
@@ -233,18 +322,7 @@ export const createPipelineStore = (
         return {
           nodes: nextNodes,
           edges: nextEdges,
-          ...(wasSelected
-            ? {
-                selectedNodeId: null,
-                previewRows: [],
-                previewSchema: [],
-                previewSql: null,
-                previewOutput: null,
-                inputSchemas: {},
-                isLoadingPreview: false,
-                error: null,
-              }
-            : {}),
+          ...(wasSelected ? EMPTY_PREVIEW_STATE : {}),
         };
       });
 
@@ -450,16 +528,7 @@ export const createPipelineStore = (
 
       if (!nodeId) {
         previewRequestId += 1;
-        set({
-          selectedNodeId: null,
-          previewRows: [],
-          previewSchema: [],
-          previewSql: null,
-          previewOutput: null,
-          inputSchemas: {},
-          isLoadingPreview: false,
-          error: null,
-        });
+        set(EMPTY_PREVIEW_STATE);
         return;
       }
 
@@ -587,18 +656,7 @@ export const createPipelineStore = (
           return {
             nodes: nextNodes,
             edges: nextEdges,
-            ...(wasSelected
-              ? {
-                  selectedNodeId: null,
-                  previewRows: [],
-                  previewSchema: [],
-                  previewSql: null,
-                  previewOutput: null,
-                  inputSchemas: {},
-                  isLoadingPreview: false,
-                  error: null,
-                }
-              : {}),
+            ...(wasSelected ? EMPTY_PREVIEW_STATE : {}),
           };
         });
 
@@ -713,6 +771,140 @@ export const createPipelineStore = (
       })();
 
       return restorePromise;
+    },
+
+    restoreProject: async () => {
+      if (restoreProjectPromise) {
+        return restoreProjectPromise;
+      }
+
+      restoreProjectPromise = (async () => {
+        set({ isRestoring: true, error: null });
+        try {
+          const [savedGraph, restoredFiles] = await Promise.all([
+            resolveProjectService().loadGraph(),
+            resolveService().restoreAll(),
+          ]);
+          const restoredSet = new Set(restoredFiles);
+
+          let nodes: PipelineNode[];
+          let edges: Edge[];
+
+          if (savedGraph) {
+            const hydrated = hydrateSerializedGraph(savedGraph, restoredSet);
+            nodes = [...hydrated.nodes];
+            for (const fileName of restoredFiles) {
+              if (!hydrated.presentSourceFiles.has(fileName)) {
+                nodes.push(
+                  createSourceNode(fileName, getNextSourceNodePosition(nodes)),
+                );
+              }
+            }
+            edges = hydrated.edges;
+          } else {
+            nodes = [];
+            for (const fileName of restoredFiles) {
+              nodes.push(
+                createSourceNode(fileName, getNextSourceNodePosition(nodes)),
+              );
+            }
+            edges = [];
+          }
+
+          set({ nodes, edges, isRestoring: false });
+
+          if (nodes.length > 0 && !get().selectedNodeId) {
+            await get().selectNode(nodes[0].id);
+          }
+          return true;
+        } catch (error) {
+          set({
+            isRestoring: false,
+            error: getErrorMessage(error),
+          });
+          return false;
+        } finally {
+          restoreProjectPromise = null;
+        }
+      })();
+
+      return restoreProjectPromise;
+    },
+
+    exportSelected: async (format) => {
+      const { nodes, edges, selectedNodeId, previewOutput } = get();
+      if (!selectedNodeId) {
+        return;
+      }
+
+      set({ isExporting: true, error: null });
+      try {
+        const { fileName, blob } = await resolveExportService().exportNode(
+          nodes,
+          edges,
+          selectedNodeId,
+          format,
+          previewOutput ?? undefined,
+        );
+        downloadBlob(blob, fileName);
+        set({ isExporting: false });
+      } catch (error) {
+        set({
+          isExporting: false,
+          error: getErrorMessage(error),
+        });
+      }
+    },
+
+    exportProjectFile: () => {
+      const { nodes, edges } = get();
+      const json = resolveProjectService().exportProjectJson(nodes, edges);
+      const blob = new Blob([json], {
+        type: "application/json;charset=utf-8",
+      });
+      downloadBlob(blob, `sift-project-${Date.now()}.json`);
+    },
+
+    importProjectFile: async (text) => {
+      cancelScheduledRefresh();
+      previewRequestId += 1;
+      set({ error: null });
+      try {
+        const parsed = resolveProjectService().parseProjectJson(text);
+        const availableFiles = await resolveService().restoreAll();
+        const availableSet = new Set(availableFiles);
+
+        const hydrated = hydrateSerializedGraph(parsed, availableSet);
+        if (hydrated.missingSourceFiles.length > 0) {
+          throw new Error(
+            `Отсутствуют файлы источников: ${hydrated.missingSourceFiles.join(", ")}`,
+          );
+        }
+
+        const nextNodes = [...hydrated.nodes];
+        for (const fileName of availableFiles) {
+          if (!hydrated.presentSourceFiles.has(fileName)) {
+            nextNodes.push(
+              createSourceNode(fileName, getNextSourceNodePosition(nextNodes)),
+            );
+          }
+        }
+
+        set({
+          nodes: nextNodes,
+          edges: hydrated.edges,
+          ...EMPTY_PREVIEW_STATE,
+        });
+
+        if (nextNodes.length > 0) {
+          await get().selectNode(nextNodes[0].id);
+        }
+      } catch (error) {
+        set({
+          isLoadingPreview: false,
+          error: getErrorMessage(error),
+        });
+      }
     },
   }));
 };

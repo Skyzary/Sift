@@ -3,17 +3,23 @@ import {
   serializeGraph,
   type SerializedGraph,
 } from "@/engine/graph-schema";
-import { projectDb } from "@/storage/project-db";
+import { projectDb, type SiftDB } from "@/storage/project-db";
 
 const CURRENT_GRAPH_ID = "current";
 
 export class ProjectService {
+  private readonly db: Pick<SiftDB, "graphs">;
+
+  constructor(db: Pick<SiftDB, "graphs"> = projectDb) {
+    this.db = db;
+  }
+
   async saveGraph(
     nodes: Parameters<typeof serializeGraph>[0],
     edges: Parameters<typeof serializeGraph>[1],
   ): Promise<void> {
     const graph = serializeGraph(nodes, edges);
-    await projectDb.graphs.put({
+    await this.db.graphs.put({
       id: CURRENT_GRAPH_ID,
       graph,
       updatedAt: Date.now(),
@@ -21,12 +27,19 @@ export class ProjectService {
   }
 
   async loadGraph(): Promise<SerializedGraph | null> {
-    const record = await projectDb.graphs.get(CURRENT_GRAPH_ID);
+    const record = await this.db.graphs.get(CURRENT_GRAPH_ID);
     if (!record) {
       return null;
     }
     const parsed = SerializedGraphSchema.safeParse(record.graph);
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) {
+      console.warn(
+        "[ProjectService] Stored graph failed schema validation:",
+        parsed.error,
+      );
+      return null;
+    }
+    return parsed.data;
   }
 
   exportProjectJson(

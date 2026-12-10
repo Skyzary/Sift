@@ -17,6 +17,7 @@ export function buildExportStatements(
   sql: string,
   fileName: string,
   format: ExportFormat,
+  dbAlias = "sift_export",
 ): string[] {
   const escapedFile = escapeSqlString(fileName);
   switch (format) {
@@ -27,7 +28,7 @@ export function buildExportStatements(
     case "json":
       return [`COPY (${sql}) TO ${escapedFile} (FORMAT JSON, ARRAY true)`];
     case "duckdb": {
-      const alias = escapeIdentifier("sift_export");
+      const alias = escapeIdentifier(dbAlias);
       return [
         `ATTACH ${escapedFile} AS ${alias}`,
         `CREATE TABLE ${alias}.result AS ${sql}`,
@@ -38,10 +39,19 @@ export function buildExportStatements(
 }
 
 export class ExportService {
-  private readonly duckDB: DuckDBWorker;
-  private readonly pipelineService: PipelineService;
+  private readonly duckDB: Pick<
+    DuckDBWorker,
+    "query" | "copyFileToBuffer" | "dropFile"
+  >;
+  private readonly pipelineService: Pick<
+    PipelineService,
+    "resolveInputColumns"
+  >;
 
-  constructor(duckDB: DuckDBWorker, pipelineService: PipelineService) {
+  constructor(
+    duckDB: Pick<DuckDBWorker, "query" | "copyFileToBuffer" | "dropFile">,
+    pipelineService: Pick<PipelineService, "resolveInputColumns">,
+  ) {
     this.duckDB = duckDB;
     this.pipelineService = pipelineService;
   }
@@ -64,20 +74,41 @@ export class ExportService {
     });
 
     const ts = Date.now();
+    const uniqueSuffix = Math.random().toString(36).slice(2, 8);
     const fileName = `sift_export_${ts}.${format}`;
-    const statements = buildExportStatements(sql, fileName, format);
+    const dbAlias = `sift_export_${ts}_${uniqueSuffix}`;
+    const statements = buildExportStatements(sql, fileName, format, dbAlias);
 
+    let attachedAlias: string | null = null;
     try {
-      for (const stmt of statements) {
-        await this.duckDB.query(stmt);
+      if (format === "duckdb") {
+        const [attachStmt, createStmt, detachStmt] = statements;
+        await this.duckDB.query(attachStmt);
+        attachedAlias = dbAlias;
+        await this.duckDB.query(createStmt);
+        await this.duckDB.query(detachStmt);
+        attachedAlias = null;
+      } else {
+        for (const stmt of statements) {
+          await this.duckDB.query(stmt);
+        }
       }
 
       const buffer = await this.duckDB.copyFileToBuffer(fileName);
-      const copy = new Uint8Array(buffer.byteLength);
-      copy.set(buffer);
-      const blob = new Blob([copy], { type: MIME_BY_FORMAT[format] });
+      const blobPart: Uint8Array<ArrayBuffer> =
+        buffer.buffer instanceof ArrayBuffer
+          ? (buffer as Uint8Array<ArrayBuffer>)
+          : new Uint8Array(buffer);
+      const blob = new Blob([blobPart], { type: MIME_BY_FORMAT[format] });
       return { fileName, blob };
     } finally {
+      if (attachedAlias) {
+        try {
+          await this.duckDB.query(`DETACH ${escapeIdentifier(attachedAlias)}`);
+        } catch {
+          // Игнорируем ошибку отключения временной БД
+        }
+      }
       try {
         await this.duckDB.dropFile(fileName);
       } catch {

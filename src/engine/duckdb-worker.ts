@@ -99,14 +99,6 @@ export default class DuckDBWorker {
   }
 
   /**
-   * Регистрирует текстовый файл в виртуальной ФС DuckDB.
-   */
-  async registerFileText(name: string, text: string): Promise<void> {
-    const { db } = await this.ensureInitialized();
-    await db.registerFileText(name, text);
-  }
-
-  /**
    * Копирует файл из виртуальной ФС DuckDB в Uint8Array.
    */
   async copyFileToBuffer(name: string): Promise<Uint8Array> {
