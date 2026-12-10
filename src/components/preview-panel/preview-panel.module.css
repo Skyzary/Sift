@@ -144,7 +144,7 @@
 
 .colType {
   font-size: var(--font-size-2xs);
-  color: var(--color-accent-soft);
+  color: var(--color-accent-text);
   font-weight: var(--font-weight-regular);
   margin-top: var(--space-0-5);
 }

@@ -38,7 +38,7 @@
   font-size: var(--font-size-2xs);
   text-transform: uppercase;
   letter-spacing: var(--tracking-wide);
-  color: var(--color-accent-soft);
+  color: var(--color-accent-text);
   font-weight: var(--font-weight-semibold);
 }
 

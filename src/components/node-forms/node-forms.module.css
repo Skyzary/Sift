@@ -91,7 +91,7 @@
   border-radius: var(--radius-sm);
   border: var(--border-width-thin) solid var(--color-accent);
   background: transparent;
-  color: var(--color-accent-soft);
+  color: var(--color-accent-text);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
