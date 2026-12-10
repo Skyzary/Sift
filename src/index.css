@@ -1,3 +1,5 @@
+@import "./styles/vars.css";
+
 *,
 *::before,
 *::after {
@@ -6,4 +8,16 @@
 
 body {
   margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  line-height: 1.5;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+}
+
+input,
+button,
+select,
+textarea {
+  font: inherit;
 }

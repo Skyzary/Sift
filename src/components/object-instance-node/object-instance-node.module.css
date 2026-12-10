@@ -1,0 +1,51 @@
+.node {
+  padding: var(--space-2-5) var(--space-3-5);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  border: var(--border-width-thin) solid var(--color-border-strong);
+  min-width: var(--node-min-width);
+  box-shadow: var(--shadow-node);
+  font-family: var(--font-sans);
+}
+
+.selected {
+  border: var(--border-width-thick) solid var(--color-accent);
+  box-shadow: var(--shadow-focus-accent);
+}
+
+.badge {
+  display: inline-block;
+  margin-bottom: var(--space-1);
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-badge);
+  color: var(--color-accent-soft);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+}
+
+.title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: var(--node-label-max-width);
+}
+
+.pk {
+  margin-top: var(--space-0-5);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.handle {
+  width: var(--handle-size);
+  height: var(--handle-size);
+  background: var(--color-accent);
+  border: var(--border-width-thick) solid var(--color-bg-elevated);
+}

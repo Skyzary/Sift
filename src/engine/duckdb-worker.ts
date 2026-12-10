@@ -99,6 +99,14 @@ export default class DuckDBWorker {
   }
 
   /**
+   * Копирует файл из виртуальной ФС DuckDB в Uint8Array.
+   */
+  async copyFileToBuffer(name: string): Promise<Uint8Array> {
+    const { db } = await this.ensureInitialized();
+    return db.copyFileToBuffer(name);
+  }
+
+  /**
    * Удаляет зарегистрированный файл из виртуальной ФС DuckDB.
    */
   async dropFile(name: string): Promise<void> {

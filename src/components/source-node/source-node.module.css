@@ -1,0 +1,61 @@
+.node {
+  padding: var(--space-2-5) var(--space-3-5);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  border: var(--border-width-thin) solid var(--color-border-strong);
+  min-width: var(--node-min-width);
+  box-shadow: var(--shadow-node);
+  font-family: var(--font-sans);
+}
+
+.selected {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-focus-accent);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.badge {
+  font-size: var(--font-size-2xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-accent-soft);
+  font-weight: var(--font-weight-semibold);
+}
+
+.removeButton {
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: var(--font-size-md);
+  line-height: 1;
+  padding: 0 var(--space-0-5);
+}
+
+.removeButton:hover {
+  color: var(--color-text-primary);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: var(--node-label-max-width);
+}
+
+.handle {
+  width: var(--handle-size);
+  height: var(--handle-size);
+  background: var(--color-accent);
+  border: var(--border-width-thick) solid var(--color-bg-elevated);
+}

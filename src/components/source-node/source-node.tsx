@@ -1,0 +1,51 @@
+import { memo } from "react";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
+import {
+  usePipelineStore,
+  type PipelineNode,
+} from "@/store/use-pipeline-store";
+import styles from "./source-node.module.css";
+
+function SourceNodeComponent({ id, data, selected }: NodeProps<PipelineNode>) {
+  const removeNode = usePipelineStore((state) => state.removeNode);
+
+  if (data.kind !== "source") {
+    return null;
+  }
+
+  return (
+    <div className={`${styles.node} ${selected ? styles.selected : ""}`}>
+      <div className={styles.header}>
+        <span className={styles.badge}>Source</span>
+        <button
+          type="button"
+          title="Удалить источник"
+          aria-label="Удалить источник"
+          className={`${styles.removeButton} nodrag`}
+          onClick={(e) => {
+            e.stopPropagation();
+            void removeNode(id);
+          }}
+        >
+          ×
+        </button>
+      </div>
+
+      <div className={styles.label} title={data.fileName}>
+        {data.label}
+      </div>
+
+      <Handle
+        id="out"
+        type="source"
+        position={Position.Right}
+        className={styles.handle}
+      />
+    </div>
+  );
+}
+
+export const SourceNode = memo(SourceNodeComponent);
+SourceNode.displayName = "SourceNode";
+
+export default SourceNode;

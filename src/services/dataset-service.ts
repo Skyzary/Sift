@@ -1,5 +1,6 @@
 import OPFSStorage from "@/storage/opfs";
 import DuckDBWorker from "@/engine/duckdb-worker";
+import { escapeSqlString } from "@/engine/sql-compiler";
 
 export interface ColumnSchema {
   column_name: string;
@@ -14,10 +15,6 @@ export class DataSetService {
   constructor(opfsStorage: OPFSStorage, duckDB: DuckDBWorker) {
     this.duckDB = duckDB;
     this.opfsStorage = opfsStorage;
-  }
-
-  private escapeSqlString(value: string): string {
-    return value.replace(/'/g, "''");
   }
 
   async importFile(name: string, file: File): Promise<void> {
@@ -59,17 +56,17 @@ export class DataSetService {
     name: string,
     limit = 500,
   ): Promise<T[]> {
-    const safeName = this.escapeSqlString(name);
-    const safeLimit = Math.max(0, Math.floor(limit));
+    const safeName = escapeSqlString(name);
+    const safeLimit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 500;
     return this.duckDB.query<T>(
-      `SELECT * FROM '${safeName}' LIMIT ${safeLimit}`,
+      `SELECT * FROM ${safeName} LIMIT ${safeLimit}`,
     );
   }
 
   async getSchema(name: string): Promise<ColumnSchema[]> {
-    const safeName = this.escapeSqlString(name);
+    const safeName = escapeSqlString(name);
     return this.duckDB.query<ColumnSchema>(
-      `DESCRIBE SELECT * FROM '${safeName}'`,
+      `DESCRIBE SELECT * FROM ${safeName}`,
     );
   }
 
