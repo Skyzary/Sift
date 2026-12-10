@@ -35,6 +35,7 @@ const ONTOLOGY_LAYOUT_OPTIONS: LayoutOptions = {
 let searchRequestId = 0;
 let ontologyRequestId = 0;
 let searchAroundRequestId = 0;
+let graphVersion = 0;
 
 function mergeNeighboursIntoGraph(
   nodes: OntologyFlowNode[],
@@ -168,9 +169,7 @@ interface OntologyStore {
   clearGraph: () => void;
 }
 
-const EMPTY_ONTOLOGY_STATE = {
-  objectTypes: [] as ObjectTypeMeta[],
-  searchResults: [] as ObjectInstance[],
+const EMPTY_GRAPH_STATE = {
   nodes: [] as OntologyFlowNode[],
   edges: [] as Edge[],
   selectedObject: null as ObjectInstance | null,
@@ -178,6 +177,12 @@ const EMPTY_ONTOLOGY_STATE = {
   searchAroundLoading: false,
   searchAroundSearched: false,
   searchAroundError: null as string | null,
+};
+
+const EMPTY_ONTOLOGY_STATE = {
+  objectTypes: [] as ObjectTypeMeta[],
+  searchResults: [] as ObjectInstance[],
+  ...EMPTY_GRAPH_STATE,
   auditLog: [] as AuditLogEntry[],
   layoutVersion: 0,
   loading: false,
@@ -199,6 +204,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     ontologyRequestId += 1;
     searchRequestId += 1;
     searchAroundRequestId += 1;
+    graphVersion += 1;
     set({ ...EMPTY_ONTOLOGY_STATE });
     await getOntologyService().reset();
   },
@@ -207,17 +213,12 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     const reqId = ++ontologyRequestId;
     searchRequestId += 1;
     searchAroundRequestId += 1;
+    graphVersion += 1;
     set({
       loading: true,
       error: null,
-      nodes: [],
-      edges: [],
-      selectedObject: null,
       searchResults: [],
-      searchAroundPreview: [],
-      searchAroundLoading: false,
-      searchAroundSearched: false,
-      searchAroundError: null,
+      ...EMPTY_GRAPH_STATE,
     });
     try {
       const { nodes, edges } = usePipelineStore.getState();
@@ -393,11 +394,16 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
 
   expandObject: async (typeName, primaryKey) => {
     const reqId = ontologyRequestId;
+    const currentGraphVersion = graphVersion;
     set({ loading: true, error: null });
     try {
       const ontologyService = getOntologyService();
       const groups = await ontologyService.searchAround(typeName, primaryKey);
       if (reqId !== ontologyRequestId) {
+        return;
+      }
+      if (currentGraphVersion !== graphVersion) {
+        set({ loading: false });
         return;
       }
       const centerId = instanceNodeId(typeName, primaryKey);
@@ -407,6 +413,10 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       if (!baseNodes.some((n) => n.id === centerId)) {
         const inst = await ontologyService.getObject(typeName, primaryKey);
         if (reqId !== ontologyRequestId) {
+          return;
+        }
+        if (currentGraphVersion !== graphVersion) {
+          set({ loading: false });
           return;
         }
         if (inst) {
@@ -447,6 +457,13 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         loading: false,
       });
     } catch (error) {
+      if (reqId !== ontologyRequestId) {
+        return;
+      }
+      if (currentGraphVersion !== graphVersion) {
+        set({ loading: false });
+        return;
+      }
       set({
         loading: false,
         error: error instanceof Error ? error.message : String(error),
@@ -455,6 +472,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   },
 
   editProperty: async (typeName, primaryKey, property, newValue) => {
+    const currentGraphVersion = graphVersion;
     set({ error: null });
     try {
       const actionService = getActionService();
@@ -471,12 +489,23 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
 
       if (refreshed) {
         const nid = instanceNodeId(typeName, primaryKey);
+        const stillSameGraph = currentGraphVersion === graphVersion;
+        const currentSelected = get().selectedObject;
+        const shouldUpdateSelected =
+          stillSameGraph &&
+          currentSelected !== null &&
+          currentSelected.typeName === typeName &&
+          currentSelected.primaryKey === primaryKey;
         set({
-          selectedObject: refreshed,
+          ...(shouldUpdateSelected ? { selectedObject: refreshed } : {}),
           auditLog,
-          nodes: get().nodes.map((n) =>
-            n.id === nid ? { ...n, data: { instance: refreshed } } : n,
-          ),
+          ...(stillSameGraph
+            ? {
+                nodes: get().nodes.map((n) =>
+                  n.id === nid ? { ...n, data: { instance: refreshed } } : n,
+                ),
+              }
+            : {}),
           searchResults: get().searchResults.map((r) =>
             r.typeName === typeName && r.primaryKey === primaryKey
               ? refreshed
@@ -559,12 +588,21 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   },
 
   clearGraph: () => {
-    set({
-      nodes: [],
-      edges: [],
-      selectedObject: null,
-      searchAroundPreview: [],
-    });
+    graphVersion += 1;
+    searchAroundRequestId += 1;
+    const state = get();
+    if (
+      state.nodes.length === 0 &&
+      state.edges.length === 0 &&
+      state.selectedObject === null &&
+      state.searchAroundPreview.length === 0 &&
+      !state.searchAroundLoading &&
+      !state.searchAroundSearched &&
+      state.searchAroundError === null
+    ) {
+      return;
+    }
+    set({ ...EMPTY_GRAPH_STATE });
   },
 }));
 

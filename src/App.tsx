@@ -46,7 +46,14 @@ export function App() {
   const isOntologyEmpty = useOntologyStore((s) => s.nodes.length === 0);
   const autoLayoutOntology = useOntologyStore((s) => s.autoLayout);
   const clearOntologyGraph = useOntologyStore((s) => s.clearGraph);
-  const ontologyNodesCount = useOntologyStore((s) => s.nodes.length);
+  const hasOntologyGraphContent = useOntologyStore(
+    (s) =>
+      s.nodes.length > 0 ||
+      s.edges.length > 0 ||
+      s.selectedObject !== null ||
+      s.searchAroundPreview.length > 0 ||
+      s.searchAroundLoading,
+  );
   const resetOntology = useOntologyStore((s) => s.reset);
 
   useEffect(() => {
@@ -172,8 +179,8 @@ export function App() {
             <>
               <button
                 type="button"
-                className={styles.secondaryButton}
-                disabled={ontologyNodesCount === 0}
+                className={styles.dangerSecondaryButton}
+                disabled={!hasOntologyGraphContent}
                 onClick={clearOntologyGraph}
               >
                 Очистить граф

@@ -72,8 +72,26 @@
   cursor: pointer;
 }
 
-.secondaryButton:hover {
+.secondaryButton:hover:not(:disabled) {
   background: var(--color-bg-hover);
+}
+
+.dangerSecondaryButton {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1-5) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: var(--border-width-thin) solid var(--color-border-default);
+  background: var(--color-bg-surface);
+  color: var(--color-danger, #dc2626);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.dangerSecondaryButton:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  border-color: var(--color-danger, #dc2626);
 }
 
 .importButton {
@@ -90,7 +108,7 @@
   cursor: pointer;
 }
 
-.importButton:hover {
+.importButton:hover:not(:disabled) {
   background: var(--color-accent-hover);
 }
 
@@ -185,6 +203,7 @@
 }
 
 .secondaryButton:disabled,
+.dangerSecondaryButton:disabled,
 .importButton:disabled,
 .dangerButton:disabled {
   opacity: 0.55;
