@@ -88,6 +88,56 @@
   cursor: pointer;
 }
 
+.searchBox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.searchInput {
+  width: 170px;
+  padding: var(--space-0-5) 22px var(--space-0-5) var(--space-2);
+  border: var(--border-width-thin) solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+  font-family: var(--font-sans);
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.searchInput:focus-visible {
+  outline: none;
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-focus-accent);
+}
+
+.searchClear {
+  position: absolute;
+  right: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 3px;
+}
+
+.searchClear:hover {
+  color: var(--color-text-primary);
+}
+
+.highlight {
+  background: #fef08a;
+  color: var(--color-text-primary);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
 .sqlBlock {
   margin: 0;
   padding: var(--space-2-5) var(--space-4);
@@ -135,6 +185,43 @@
   border-bottom: var(--border-width-thin) solid var(--color-border-default);
   border-right: var(--border-width-thin) solid var(--color-border-default);
   white-space: nowrap;
+}
+
+.thSortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.thSortable:hover {
+  background: var(--color-bg-hover);
+}
+
+.thSorted {
+  background: var(--color-accent-soft);
+}
+
+.thHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+}
+
+.sortIndicator {
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-subtle);
+  opacity: 0.45;
+  font-family: var(--font-mono);
+}
+
+.thSortable:hover .sortIndicator {
+  opacity: 0.85;
+}
+
+.sortIndicatorActive {
+  color: var(--color-accent-text);
+  opacity: 1;
+  font-weight: var(--font-weight-bold);
 }
 
 .colName {
