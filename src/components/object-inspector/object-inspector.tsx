@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type {
   ObjectInstance,
   ObjectTypeMeta,
@@ -8,6 +8,20 @@ import type {
 } from "@/services/ontology-service";
 import { useOntologyStore } from "@/store/use-ontology-store";
 import styles from "./object-inspector.module.css";
+
+const SEARCH_AROUND_OPERATORS: ReadonlyArray<{
+  value: SearchAroundOperator;
+  label: string;
+}> = [
+  { value: "contains", label: "содержит" },
+  { value: "equals", label: "равно (=)" },
+  { value: "not_equals", label: "не равно (≠)" },
+  { value: "starts_with", label: "начинается с" },
+  { value: "gt", label: "больше (>)" },
+  { value: "gte", label: "больше или равно (≥)" },
+  { value: "lt", label: "меньше (<)" },
+  { value: "lte", label: "меньше или равно (≤)" },
+];
 
 interface InspectorBodyProps {
   selectedObject: ObjectInstance;
@@ -58,6 +72,7 @@ function ObjectInspectorBody({
   editProperty,
   createLink,
 }: InspectorBodyProps) {
+  const datalistId = useId();
   const [drafts, setDrafts] = useState<Record<string, string>>(
     () => selectedObject.properties,
   );
@@ -67,6 +82,9 @@ function ObjectInspectorBody({
     useState<SearchAroundOperator>("contains");
   const [aroundQuery, setAroundQuery] = useState("");
   const [aroundLimit, setAroundLimit] = useState(10);
+  const [seenPreviewObjects, setSeenPreviewObjects] = useState<
+    ObjectInstance[]
+  >([]);
 
   const [linkName, setLinkName] = useState("manual_link");
   const [targetType, setTargetType] = useState("");
@@ -76,42 +94,96 @@ function ObjectInspectorBody({
     setDrafts(selectedObject.properties);
   }, [selectedObject.properties]);
 
+  useEffect(() => {
+    if (searchAroundPreview.length === 0) {
+      return;
+    }
+    setSeenPreviewObjects((prev) => {
+      const byKey = new Map<string, ObjectInstance>();
+      for (const obj of prev) {
+        byKey.set(`${obj.typeName}:${obj.primaryKey}`, obj);
+      }
+      let changed = false;
+      for (const group of searchAroundPreview) {
+        for (const obj of group.objects) {
+          const key = `${obj.typeName}:${obj.primaryKey}`;
+          if (byKey.get(key) !== obj) {
+            byKey.set(key, obj);
+            changed = true;
+          }
+        }
+      }
+      return changed ? Array.from(byKey.values()) : prev;
+    });
+  }, [searchAroundPreview]);
+
   const currentMeta = objectTypes.find(
     (ot) => ot.name === selectedObject.typeName,
   );
   const pkColumn = currentMeta?.primaryKey;
   const effectiveTargetType = targetType || objectTypes[0]?.name || "";
 
-  const availableProperties = Array.from(
-    new Set(
-      (aroundTargetType
-        ? objectTypes.filter((ot) => ot.name === aroundTargetType)
-        : objectTypes
-      ).flatMap((ot) => ot.properties),
-    ),
+  const effectiveAroundTargetType = useMemo(
+    () =>
+      aroundTargetType &&
+      objectTypes.some((ot) => ot.name === aroundTargetType)
+        ? aroundTargetType
+        : "",
+    [aroundTargetType, objectTypes],
   );
 
-  const valueSuggestions = Array.from(
-    new Set(
-      searchAroundPreview.flatMap((g) =>
-        g.objects.flatMap((obj) =>
-          aroundProperty
-            ? [obj.properties[aroundProperty] ?? ""]
+  const availableProperties = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (effectiveAroundTargetType
+            ? objectTypes.filter((ot) => ot.name === effectiveAroundTargetType)
+            : objectTypes
+          ).flatMap((ot) =>
+            [ot.primaryKey, ot.titleColumn, ...ot.properties].filter(Boolean),
+          ),
+        ),
+      ),
+    [effectiveAroundTargetType, objectTypes],
+  );
+
+  const effectiveAroundProperty = useMemo(
+    () =>
+      aroundProperty && availableProperties.includes(aroundProperty)
+        ? aroundProperty
+        : "",
+    [aroundProperty, availableProperties],
+  );
+
+  const valueSuggestions = useMemo(() => {
+    const filteredObjects = effectiveAroundTargetType
+      ? seenPreviewObjects.filter(
+          (obj) => obj.typeName === effectiveAroundTargetType,
+        )
+      : seenPreviewObjects;
+
+    return Array.from(
+      new Set(
+        filteredObjects.flatMap((obj) =>
+          effectiveAroundProperty
+            ? Object.hasOwn(obj.properties, effectiveAroundProperty)
+              ? [obj.properties[effectiveAroundProperty]]
+              : []
             : [obj.title, ...Object.values(obj.properties)],
         ),
       ),
-    ),
-  )
-    .filter(Boolean)
-    .slice(0, 50);
+    )
+      .filter(Boolean)
+      .slice(0, 50);
+  }, [effectiveAroundProperty, effectiveAroundTargetType, seenPreviewObjects]);
 
   const runSearchAround = () => {
     void previewSearchAround(
       selectedObject.typeName,
       selectedObject.primaryKey,
       {
-        targetType: aroundTargetType || undefined,
-        property: aroundProperty || undefined,
+        targetType: effectiveAroundTargetType || undefined,
+        property: effectiveAroundProperty || undefined,
         operator: aroundOperator,
         query: aroundQuery,
         limit: aroundLimit,
@@ -132,7 +204,7 @@ function ObjectInspectorBody({
           <select
             className={styles.input}
             aria-label="Тип связанного объекта"
-            value={aroundTargetType}
+            value={effectiveAroundTargetType}
             onChange={(e) => {
               setAroundTargetType(e.target.value);
               setAroundProperty("");
@@ -150,7 +222,7 @@ function ObjectInspectorBody({
             <select
               className={styles.input}
               aria-label="Поле фильтрации"
-              value={aroundProperty}
+              value={effectiveAroundProperty}
               onChange={(e) => setAroundProperty(e.target.value)}
             >
               <option value="">Любое поле</option>
@@ -164,18 +236,20 @@ function ObjectInspectorBody({
               className={styles.input}
               aria-label="Условие фильтрации"
               value={aroundOperator}
-              onChange={(e) =>
-                setAroundOperator(e.target.value as SearchAroundOperator)
-              }
+              onChange={(e) => {
+                const matched = SEARCH_AROUND_OPERATORS.find(
+                  (op) => op.value === e.target.value,
+                );
+                if (matched) {
+                  setAroundOperator(matched.value);
+                }
+              }}
             >
-              <option value="contains">содержит</option>
-              <option value="equals">равно (=)</option>
-              <option value="not_equals">не равно (≠)</option>
-              <option value="starts_with">начинается с</option>
-              <option value="gt">больше (&gt;)</option>
-              <option value="gte">больше или равно (≥)</option>
-              <option value="lt">меньше (&lt;)</option>
-              <option value="lte">меньше или равно (≤)</option>
+              {SEARCH_AROUND_OPERATORS.map((op) => (
+                <option key={op.value} value={op.value}>
+                  {op.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -183,17 +257,21 @@ function ObjectInspectorBody({
             <input
               className={styles.input}
               aria-label="Фильтр связей"
-              list="search-around-values"
-              placeholder="Значение (или выберите из списка)..."
+              list={datalistId}
+              placeholder={
+                valueSuggestions.length > 0
+                  ? "Значение (или выберите из списка)..."
+                  : "Значение..."
+              }
               value={aroundQuery}
               onChange={(e) => setAroundQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !searchAroundLoading) {
                   runSearchAround();
                 }
               }}
             />
-            <datalist id="search-around-values">
+            <datalist id={datalistId}>
               {valueSuggestions.map((val) => (
                 <option key={val} value={val} />
               ))}

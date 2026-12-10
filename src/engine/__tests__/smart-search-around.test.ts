@@ -43,11 +43,11 @@ describe("Smart Search Around (OntologyService)", () => {
     duck = await TestDuck.create();
     customersCsv = duck.writeCsv(
       "smart_customers.csv",
-      "customer_id,name,city\nC1,Alice,Berlin\nC2,Bob,Munich\nC3,Carol,Berlin\n",
+      "customer_id,name,city\nC1,Alice,Berlin\nC2,Bob,Munich\nC3,Carol,Berlin\nC4,Dave,\n",
     );
     ordersCsv = duck.writeCsv(
       "smart_orders.csv",
-      "order_id,customer_id,status\nO1,C1,paid\nO2,C1,pending\nO3,C1,paid\n",
+      "order_id,customer_id,status,amount\nO1,C1,paid,50\nO2,C1,pending,150\nO3,C1,paid,250\nO4,C1,cancelled,\n",
     );
   });
 
@@ -120,7 +120,7 @@ describe("Smart Search Around (OntologyService)", () => {
           name: "Order",
           primaryKey: "order_id",
           titleColumn: "order_id",
-          properties: ["order_id", "customer_id", "status"],
+          properties: ["order_id", "customer_id", "status", "amount"],
           links: [
             {
               name: "placed_by",
@@ -190,15 +190,184 @@ describe("Smart Search Around (OntologyService)", () => {
       limit: Number.NaN,
     });
     expect(nanResult.find((g) => g.typeName === "Order")?.objects).toHaveLength(
-      3,
+      4,
     );
 
     const infResult = await service.searchAround("Customer", "C1", {
       limit: Number.POSITIVE_INFINITY,
     });
     expect(infResult.find((g) => g.typeName === "Order")?.objects).toHaveLength(
-      3,
+      4,
     );
+  });
+
+  it("supports targetType, property, and all 8 SearchAroundOperator filters", async () => {
+    const manualLinks: ManualLinkRecord[] = [
+      {
+        id: 1,
+        linkName: "knows",
+        sourceType: "Customer",
+        sourcePk: "C1",
+        targetType: "Customer",
+        targetPk: "C2",
+      },
+      {
+        id: 2,
+        linkName: "knows",
+        sourceType: "Customer",
+        sourcePk: "C1",
+        targetType: "Customer",
+        targetPk: "C3",
+      },
+      {
+        id: 3,
+        linkName: "knows",
+        sourceType: "Customer",
+        sourcePk: "C1",
+        targetType: "Customer",
+        targetPk: "C4",
+      },
+    ];
+    const service = makeService([], manualLinks);
+    const { nodes, edges } = makeGraph();
+    await service.build(nodes, edges);
+
+    // targetType filter
+    const onlyOrders = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+    });
+    expect(onlyOrders.every((g) => g.typeName === "Order")).toBe(true);
+    expect(onlyOrders[0]?.objects).toHaveLength(4);
+
+    // equals & starts_with
+    const eqPaid = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      property: "status",
+      operator: "equals",
+      query: "paid",
+    });
+    expect(eqPaid[0]?.objects.map((o) => o.primaryKey).sort()).toEqual([
+      "O1",
+      "O3",
+    ]);
+
+    const startsP = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      property: "status",
+      operator: "starts_with",
+      query: "pe",
+    });
+    expect(startsP[0]?.objects.map((o) => o.primaryKey)).toEqual(["O2"]);
+
+    // not_equals with property excludes missing/empty values and other types without property
+    const notBerlin = await service.searchAround("Customer", "C1", {
+      property: "city",
+      operator: "not_equals",
+      query: "Berlin",
+    });
+    // Order has no 'city' property; C4 has empty city; C3 is Berlin -> only C2 (Munich)
+    expect(notBerlin).toHaveLength(1);
+    expect(notBerlin[0].typeName).toBe("Customer");
+    expect(notBerlin[0].objects.map((o) => o.primaryKey)).toEqual(["C2"]);
+
+    // not_equals in "any field" mode excludes objects where ANY field equals query
+    const anyNotPaid = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      operator: "not_equals",
+      query: "paid",
+    });
+    expect(anyNotPaid[0]?.objects.map((o) => o.primaryKey).sort()).toEqual([
+      "O2",
+      "O4",
+    ]);
+
+    // empty query with equals / not_equals on a specific property
+    const emptyCity = await service.searchAround("Customer", "C1", {
+      property: "city",
+      operator: "equals",
+      query: "",
+    });
+    expect(emptyCity[0]?.objects.map((o) => o.primaryKey)).toEqual(["C4"]);
+
+    const nonEmptyCity = await service.searchAround("Customer", "C1", {
+      property: "city",
+      operator: "not_equals",
+      query: "",
+    });
+    expect(nonEmptyCity[0]?.objects.map((o) => o.primaryKey).sort()).toEqual([
+      "C2",
+      "C3",
+    ]);
+
+    // numeric comparisons gt, gte, lt, lte (and empty/NULL exclusion)
+    const gt100 = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      property: "amount",
+      operator: "gt",
+      query: "100",
+    });
+    expect(gt100[0]?.objects.map((o) => o.primaryKey).sort()).toEqual([
+      "O2",
+      "O3",
+    ]);
+
+    const gte150 = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      property: "amount",
+      operator: "gte",
+      query: "150",
+    });
+    expect(gte150[0]?.objects.map((o) => o.primaryKey).sort()).toEqual([
+      "O2",
+      "O3",
+    ]);
+
+    // lt/lte must exclude O4 (empty amount) and compare numerically (50 < 100)
+    const lt100 = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      property: "amount",
+      operator: "lt",
+      query: "100",
+    });
+    expect(lt100[0]?.objects.map((o) => o.primaryKey)).toEqual(["O1"]);
+
+    const lte150 = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      property: "amount",
+      operator: "lte",
+      query: "150",
+    });
+    expect(lte150[0]?.objects.map((o) => o.primaryKey).sort()).toEqual([
+      "O1",
+      "O2",
+    ]);
+
+    // numeric gt in "any field" mode must not match non-numeric strings like "paid" > "100"
+    const anyGt200 = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      operator: "gt",
+      query: "200",
+    });
+    expect(anyGt200[0]?.objects.map((o) => o.primaryKey)).toEqual(["O3"]);
+
+    // prototype property name does not throw and matches nothing
+    const protoProp = await service.searchAround("Customer", "C1", {
+      property: "toString",
+      operator: "contains",
+      query: "function",
+    });
+    expect(protoProp).toEqual([]);
+
+    // limit combined with structured filter preserves accurate totalCount
+    const limitedGt = await service.searchAround("Customer", "C1", {
+      targetType: "Order",
+      property: "amount",
+      operator: "gt",
+      query: "100",
+      limit: 1,
+    });
+    expect(limitedGt[0]?.totalCount).toBe(2);
+    expect(limitedGt[0]?.objects).toHaveLength(1);
   });
 });
 
@@ -239,7 +408,7 @@ describe("Smart Search Around (useOntologyStore)", () => {
     await useOntologyStore.getState().focusObject(objA);
     const reqA = useOntologyStore
       .getState()
-      .previewSearchAround("Customer", "C1", "", 10);
+      .previewSearchAround("Customer", "C1", { query: "", limit: 10 });
 
     expect(useOntologyStore.getState().searchAroundLoading).toBe(true);
 
@@ -269,7 +438,21 @@ describe("Smart Search Around (useOntologyStore)", () => {
     await useOntologyStore.getState().focusObject(objA);
     await useOntologyStore
       .getState()
-      .previewSearchAround("Customer", "C1", "", 10);
+      .previewSearchAround("Customer", "C1", {
+        targetType: "Order",
+        property: "amount",
+        operator: "gt",
+        query: "100",
+        limit: 10,
+      });
+
+    expect(mockSearchAround).toHaveBeenCalledWith("Customer", "C1", {
+      targetType: "Order",
+      property: "amount",
+      operator: "gt",
+      query: "100",
+      limit: 10,
+    });
 
     const state = useOntologyStore.getState();
     expect(state.searchAroundLoading).toBe(false);

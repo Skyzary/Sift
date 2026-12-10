@@ -498,18 +498,27 @@ export class OntologyService {
       return cached;
     };
 
-    const compareValues = (rawVal: string, rawQuery: string): number => {
-      const aNum = Number(rawVal);
-      const bNum = Number(rawQuery);
-      if (
-        rawVal.trim() !== "" &&
-        rawQuery.trim() !== "" &&
-        Number.isFinite(aNum) &&
-        Number.isFinite(bNum)
-      ) {
-        return aNum - bNum;
+    const queryNum =
+      normalizedQuery !== "" ? Number(normalizedQuery) : Number.NaN;
+    const isNumericQuery =
+      normalizedQuery !== "" && Number.isFinite(queryNum);
+
+    const compareValues = (rawVal: string): number | null => {
+      const trimmedVal = rawVal.trim();
+      if (trimmedVal === "" || normalizedQuery === "") {
+        return null;
       }
-      return rawVal.toLowerCase().localeCompare(rawQuery.toLowerCase());
+      if (isNumericQuery) {
+        const aNum = Number(trimmedVal);
+        if (!Number.isFinite(aNum)) {
+          return null;
+        }
+        return aNum - queryNum;
+      }
+      const val = trimmedVal.toLowerCase();
+      if (val < normalizedQuery) return -1;
+      if (val > normalizedQuery) return 1;
+      return 0;
     };
 
     const matchesValue = (rawVal: string): boolean => {
@@ -520,15 +529,23 @@ export class OntologyService {
         case "starts_with":
           return val.startsWith(normalizedQuery);
         case "not_equals":
-          return val !== normalizedQuery;
-        case "gt":
-          return compareValues(rawVal, normalizedQuery) > 0;
-        case "gte":
-          return compareValues(rawVal, normalizedQuery) >= 0;
-        case "lt":
-          return compareValues(rawVal, normalizedQuery) < 0;
-        case "lte":
-          return compareValues(rawVal, normalizedQuery) <= 0;
+          return rawVal.trim() !== "" && val !== normalizedQuery;
+        case "gt": {
+          const cmp = compareValues(rawVal);
+          return cmp !== null && cmp > 0;
+        }
+        case "gte": {
+          const cmp = compareValues(rawVal);
+          return cmp !== null && cmp >= 0;
+        }
+        case "lt": {
+          const cmp = compareValues(rawVal);
+          return cmp !== null && cmp < 0;
+        }
+        case "lte": {
+          const cmp = compareValues(rawVal);
+          return cmp !== null && cmp <= 0;
+        }
         case "contains":
         default:
           return val.includes(normalizedQuery);
@@ -538,16 +555,35 @@ export class OntologyService {
     const filterAndSlice = (
       rawObjects: ObjectInstance[],
     ): { totalCount: number; objects: ObjectInstance[] } => {
-      const matched = normalizedQuery
+      const shouldFilter =
+        normalizedQuery !== "" ||
+        (propertyFilter !== "" &&
+          (operator === "equals" || operator === "not_equals"));
+
+      const matched = shouldFilter
         ? rawObjects.filter((obj) => {
             if (propertyFilter) {
-              return matchesValue(obj.properties[propertyFilter] ?? "");
+              if (!Object.hasOwn(obj.properties, propertyFilter)) {
+                return false;
+              }
+              const rawVal = obj.properties[propertyFilter];
+              if (normalizedQuery === "") {
+                return operator === "equals"
+                  ? rawVal.trim() === ""
+                  : rawVal.trim() !== "";
+              }
+              return matchesValue(rawVal);
             }
-            return (
-              matchesValue(obj.title) ||
-              matchesValue(obj.primaryKey) ||
-              Object.values(obj.properties).some((v) => matchesValue(v))
-            );
+
+            const fields = [
+              obj.title,
+              obj.primaryKey,
+              ...Object.values(obj.properties),
+            ];
+            if (operator === "not_equals") {
+              return !fields.some((v) => v.toLowerCase() === normalizedQuery);
+            }
+            return fields.some((v) => matchesValue(v));
           })
         : rawObjects;
       return {
@@ -560,6 +596,9 @@ export class OntologyService {
 
     // 1. Outgoing FK links from this Object Type
     for (const link of meta.links) {
+      if (targetTypeFilter && link.targetObjectType !== targetTypeFilter) {
+        continue;
+      }
       const fkVal = instance.properties[link.foreignKey];
       if (!fkVal) {
         continue;
@@ -583,6 +622,9 @@ export class OntologyService {
 
     // 2. Incoming FK links from other Object Types (respecting FK overrides)
     for (const otherMeta of this.objectTypes.values()) {
+      if (targetTypeFilter && otherMeta.name !== targetTypeFilter) {
+        continue;
+      }
       const matchingLinks = otherMeta.links.filter(
         (link) => link.targetObjectType === typeName && link.foreignKey.trim(),
       );
@@ -649,6 +691,9 @@ export class OntologyService {
       }
 
       if (isSource && isTarget) {
+        if (targetTypeFilter && typeName !== targetTypeFilter) {
+          continue;
+        }
         const [outPks, inPks] = await Promise.all([
           this.queryLinkTypePks(
             lt.viewName,
@@ -677,6 +722,9 @@ export class OntologyService {
       }
 
       if (isSource) {
+        if (targetTypeFilter && lt.targetObjectType !== targetTypeFilter) {
+          continue;
+        }
         const pks = await this.queryLinkTypePks(
           lt.viewName,
           lt.sourceKey,
@@ -699,6 +747,9 @@ export class OntologyService {
           });
         }
       } else if (isTarget) {
+        if (targetTypeFilter && lt.sourceObjectType !== targetTypeFilter) {
+          continue;
+        }
         const pks = await this.queryLinkTypePks(
           lt.viewName,
           lt.targetKey,
@@ -736,6 +787,9 @@ export class OntologyService {
       const isOutgoing =
         ml.sourceType === typeName && ml.sourcePk === primaryKey;
       const targetType = isOutgoing ? ml.targetType : ml.sourceType;
+      if (targetTypeFilter && targetType !== targetTypeFilter) {
+        continue;
+      }
       const targetPk = isOutgoing ? ml.targetPk : ml.sourcePk;
       const key = `${ml.linkName}\0${targetType}`;
       const batch = manualBatches.get(key) ?? {
@@ -765,9 +819,7 @@ export class OntologyService {
       }
     }
 
-    return targetTypeFilter
-      ? groups.filter((g) => g.typeName === targetTypeFilter)
-      : groups;
+    return groups;
   }
 
   async exportOntologyDuckDb(
