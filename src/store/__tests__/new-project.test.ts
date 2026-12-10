@@ -75,9 +75,9 @@ describe("usePipelineStore.newProject", () => {
     exportSvc?: Partial<PipelineExportService>;
   }) {
     const dataSet: PipelineDataSetService = {
-      importFile: vi.fn(async (file: File) => file.name),
+      importFile: vi.fn(async (_name: string, _file: File) => {}),
       restoreAll: vi.fn(async () => []),
-      removeFile: vi.fn(async () => {}),
+      removeFile: vi.fn(async () => true),
       listFiles: vi.fn(async () => ["a.csv", "b.parquet"]),
       getSchema: vi.fn(async () => []),
       getPreview: vi.fn(async () => []),
@@ -92,7 +92,7 @@ describe("usePipelineStore.newProject", () => {
     const project: PipelineProjectService = {
       loadGraph: vi.fn(async () => null),
       exportProjectJson: vi.fn(() => "{}"),
-      parseProjectJson: vi.fn(() => ({ version: 1, nodes: [], edges: [] })),
+      parseProjectJson: vi.fn(() => ({ version: 1 as const, nodes: [], edges: [] })),
       clearProject: vi.fn(async () => {}),
       ...overrides?.project,
     };
@@ -162,7 +162,7 @@ describe("usePipelineStore.newProject", () => {
             kind: "filter",
             label: "Filter",
             conditions: [],
-            logic: "AND",
+            combinator: "AND",
           },
         },
       ],
@@ -171,7 +171,7 @@ describe("usePipelineStore.newProject", () => {
 
     // Triggers 300ms refreshTimer
     store.getState().updateNodeData("n1", (d) =>
-      d.kind === "filter" ? { ...d, logic: "OR" } : d,
+      d.kind === "filter" ? { ...d, combinator: "OR" } : d,
     );
 
     const ok = await store.getState().newProject();
@@ -301,7 +301,7 @@ describe("OntologyService.reset", () => {
           },
         },
       ],
-      [{ id: "e1", source: "src1", target: "obj1" }],
+      [{ source: "src1", target: "obj1" }],
     );
 
     expect(svc.getObjectTypes()).toHaveLength(1);

@@ -477,7 +477,6 @@ describe("ontology layer, actions & explorer service", () => {
   it("validates objectTypeNodeDef and linkTypeNodeDef compile errors", () => {
     expect(() =>
       objectTypeNodeDef.compile(objectTypeNodeDef.createData(), {
-        nodeId: "n1",
         cteName: "cte_1",
         inputs: { in: "src" },
         inputColumns: {},
@@ -486,7 +485,6 @@ describe("ontology layer, actions & explorer service", () => {
 
     expect(() =>
       linkTypeNodeDef.compile(linkTypeNodeDef.createData(), {
-        nodeId: "n2",
         cteName: "cte_2",
         inputs: { in: "src" },
         inputColumns: {},

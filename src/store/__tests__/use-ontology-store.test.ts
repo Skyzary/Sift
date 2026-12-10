@@ -44,10 +44,11 @@ function createDeferred<T>() {
 
 const sampleType: ObjectTypeMeta = {
   name: "Person",
+  viewName: "v_person",
   primaryKey: "id",
   titleColumn: "name",
-  columns: ["id", "name"],
-  rowCount: 2,
+  properties: ["id", "name"],
+  links: [],
 };
 
 const alice: ObjectInstance = {
@@ -66,16 +67,18 @@ const bob: ObjectInstance = {
 
 const sampleAuditEntry: AuditLogEntry = {
   id: 1,
-  timestamp: "2026-01-01T00:00:00.000Z",
-  action: "edit_property",
-  target: "Person:1",
-  details: "name -> Alice",
+  timestamp: 1767225600000,
+  actionType: "edit_property",
+  typeName: "Person",
+  primaryKey: "1",
+  property: "name",
+  newValue: "Alice",
 };
 
 const samplePreview: SearchAroundGroup[] = [
   {
     linkName: "knows",
-    targetType: "Person",
+    typeName: "Person",
     totalCount: 1,
     objects: [bob],
   },

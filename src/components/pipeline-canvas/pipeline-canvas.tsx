@@ -120,7 +120,12 @@ function PipelineCanvasInner() {
   }, [menu]);
 
   const isValidConnection: IsValidConnection = useCallback(
-    (connection) => isValidPipelineConnection(nodes, edges, connection),
+    (connection) =>
+      isValidPipelineConnection(nodes, edges, {
+        source: connection.source,
+        target: connection.target,
+        targetHandle: connection.targetHandle ?? null,
+      }),
     [nodes, edges],
   );
 

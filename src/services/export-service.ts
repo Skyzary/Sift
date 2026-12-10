@@ -45,12 +45,15 @@ export class ExportService {
   >;
   private readonly pipelineService: Pick<
     PipelineService,
-    "resolveInputColumns"
+    "resolveInputColumns" | "materializeForTarget"
   >;
 
   constructor(
     duckDB: Pick<DuckDBWorker, "query" | "copyFileToBuffer" | "dropFile">,
-    pipelineService: Pick<PipelineService, "resolveInputColumns">,
+    pipelineService: Pick<
+      PipelineService,
+      "resolveInputColumns" | "materializeForTarget"
+    >,
   ) {
     this.duckDB = duckDB;
     this.pipelineService = pipelineService;

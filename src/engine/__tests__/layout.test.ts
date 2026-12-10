@@ -415,7 +415,7 @@ describe("store autoLayout actions", () => {
           id: "n2",
           type: "filter",
           position: { x: 10, y: 10 },
-          data: { kind: "filter", label: "Filter", conditions: [] },
+          data: { kind: "filter", label: "Filter", combinator: "AND", conditions: [] },
         },
       ],
       edges: [{ id: "e1", source: "n1", target: "n2" }],

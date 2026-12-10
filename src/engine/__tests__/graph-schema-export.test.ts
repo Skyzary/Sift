@@ -369,6 +369,7 @@ describe("graph-schema, export, persistence & store", () => {
         importFile: vi.fn(),
         restoreAll,
         removeFile: vi.fn(),
+        listFiles: vi.fn(async () => []),
         getSchema: vi.fn(async () => []),
         getPreview: vi.fn(async () => []),
       },
@@ -384,6 +385,7 @@ describe("graph-schema, export, persistence & store", () => {
         loadGraph,
         exportProjectJson: (n, e) => projectService.exportProjectJson(n, e),
         parseProjectJson: (t) => projectService.parseProjectJson(t),
+        clearProject: vi.fn(async () => {}),
       },
       { exportNode: vi.fn() },
     );

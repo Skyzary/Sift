@@ -8,8 +8,8 @@ import { PipelineService } from "@/services/pipeline-service";
 import type {
   AuditLogEntry,
   ManualLinkRecord,
-  ProjectStorage,
 } from "@/storage/project-db";
+import type { OntologyStorageAdapter } from "@/services/ontology-service";
 import type { GraphEdge, GraphNode } from "../types";
 import { TestDuck } from "./duck";
 
@@ -59,27 +59,23 @@ describe("Smart Search Around (OntologyService)", () => {
     auditLogs: AuditLogEntry[] = [],
     manualLinks: ManualLinkRecord[] = [],
   ) {
-    const storage: ProjectStorage = {
-      loadDatasets: async () => [],
-      saveDatasets: async () => {},
-      loadGraph: async () => null,
-      saveGraph: async () => {},
-      appendAuditLog: async () => 1,
-      getAuditLogs: async () => auditLogs,
-      getAuditLogsForType: async (typeName) =>
+    const storage: OntologyStorageAdapter = {
+      getAuditLogsForType: async (typeName: string) =>
         auditLogs.filter((l) => l.typeName === typeName),
-      addManualLink: async () => 1,
-      getManualLinksFor: async (typeName, pk) =>
+      getManualLinksFor: async (typeName: string, pk: string) =>
         manualLinks.filter(
           (l) =>
             (l.sourceType === typeName && l.sourcePk === pk) ||
             (l.targetType === typeName && l.targetPk === pk),
         ),
-      getAllManualLinks: async () => manualLinks,
-      clearAll: async () => {},
     };
-    const pipeline = new PipelineService(duck);
-    return new OntologyService(duck, pipeline, storage);
+    const duckAdapter = Object.assign(duck, {
+      registerFileText: async () => {},
+      copyFileToBuffer: async () => new Uint8Array(),
+      dropFile: async () => {},
+    });
+    const pipeline = new PipelineService(duckAdapter);
+    return new OntologyService(duckAdapter, pipeline, storage);
   }
 
   function makeGraph(): { nodes: GraphNode[]; edges: GraphEdge[] } {
@@ -123,6 +119,7 @@ describe("Smart Search Around (OntologyService)", () => {
           properties: ["order_id", "customer_id", "status", "amount"],
           links: [
             {
+              id: "lnk_placed_by",
               name: "placed_by",
               targetObjectType: "Customer",
               foreignKey: "customer_id",

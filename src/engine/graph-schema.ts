@@ -206,7 +206,7 @@ export function serializeGraph(
       id: n.id,
       type: n.data.kind,
       position: { x: n.position.x, y: n.position.y },
-      data: n.data,
+      data: n.data as SerializedNode["data"],
     })),
     edges: edges.map((e) => ({
       id: e.id,

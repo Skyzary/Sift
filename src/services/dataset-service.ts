@@ -1,6 +1,6 @@
 import OPFSStorage from "@/storage/opfs";
 import DuckDBWorker from "@/engine/duckdb-worker";
-import { escapeSqlString } from "@/engine/sql-compiler";
+import { escapeSqlString } from "@/engine/sql-utils";
 
 export interface ColumnSchema {
   column_name: string;

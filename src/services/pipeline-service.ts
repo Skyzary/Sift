@@ -143,7 +143,8 @@ export class PipelineService {
         },
       );
 
-      const cacheKey = `${parentSql}\0${node.data.code}`;
+      const nodeCode = node.data.code;
+      const cacheKey = `${parentSql}\0${nodeCode}`;
       const cached = this.jsCache.get(node.id);
       if (cached && cached.key === cacheKey) {
         materialized.set(node.id, cached.fileName);
@@ -166,7 +167,7 @@ export class PipelineService {
           const normalized = rawRows.map(
             (r) => normalizeJsValue(r) as Record<string, unknown>,
           );
-          const resultRows = await this.jsRunner(node.data.code, normalized);
+          const resultRows = await this.jsRunner(nodeCode, normalized);
 
           if (
             resultRows.length > 0 &&
