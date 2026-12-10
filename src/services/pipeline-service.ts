@@ -1,6 +1,6 @@
-import { resolveExecutionOrder } from "@/engine/dag";
 import DuckDBWorker from "@/engine/duckdb-worker";
 import { getNodeDefinition } from "@/engine/nodes";
+import { resolveInputColumns as resolvePipelineInputColumns } from "@/engine/resolve-input-columns";
 import { compilePipelineToSql } from "@/engine/sql-compiler";
 import type { GraphEdge, GraphNode } from "@/engine/types";
 import type { ColumnSchema } from "./dataset-service";
@@ -9,6 +9,16 @@ export interface NodePreviewResult<T = Record<string, unknown>> {
   sql: string;
   schema: ColumnSchema[];
   rows: T[];
+}
+
+export class PipelineQueryError extends Error {
+  readonly sql: string;
+
+  constructor(message: string, sql: string) {
+    super(message);
+    this.name = "PipelineQueryError";
+    this.sql = sql;
+  }
 }
 
 export class PipelineService {
@@ -26,45 +36,15 @@ export class PipelineService {
     edges: GraphEdge[],
     targetId: string,
     materialized?: Map<string, string>,
+    schemaCache?: Map<string, ColumnSchema[]>,
   ): Promise<Map<string, Record<string, string[]>>> {
-    const ordered = resolveExecutionOrder(nodes, edges, targetId);
-    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-    const result = new Map<string, Record<string, string[]>>();
-
-    for (const node of ordered) {
-      const def = getNodeDefinition(node.data.kind);
-      if (!def.needsInputColumns) {
-        continue;
-      }
-
-      const incoming = edges.filter((e) => e.target === node.id);
-      const handleCols: Record<string, string[]> = {};
-
-      for (const edge of incoming) {
-        const parent = nodeMap.get(edge.source);
-        if (!parent) {
-          continue;
-        }
-        const parentDef = getNodeDefinition(parent.data.kind);
-        const targetHandle = edge.targetHandle ?? def.inputs[0] ?? "in";
-        const sourceHandle =
-          edge.sourceHandle ?? parentDef.outputs[0] ?? "out";
-
-        const { sql } = compilePipelineToSql(nodes, edges, parent.id, {
-          outputHandle: sourceHandle,
-          inputColumns: result,
-          materialized,
-        });
-        const schema = await this.duckDB.query<ColumnSchema>(
-          `DESCRIBE ${sql}`,
-        );
-        handleCols[targetHandle] = schema.map((c) => c.column_name);
-      }
-
-      result.set(node.id, handleCols);
-    }
-
-    return result;
+    return resolvePipelineInputColumns(
+      nodes,
+      edges,
+      targetId,
+      (describeSql) => this.duckDB.query<ColumnSchema>(describeSql),
+      { materialized, schemaCache },
+    );
   }
 
   /**
@@ -76,24 +56,34 @@ export class PipelineService {
     targetNodeId: string,
     limit = 500,
     outputHandle?: string,
+    schemaCache?: Map<string, ColumnSchema[]>,
   ): Promise<NodePreviewResult<T>> {
+    const cache = schemaCache ?? new Map<string, ColumnSchema[]>();
     const inputColumns = await this.resolveInputColumns(
       nodes,
       edges,
       targetNodeId,
+      undefined,
+      cache,
     );
     const { sql } = compilePipelineToSql(nodes, edges, targetNodeId, {
       outputHandle,
       inputColumns,
     });
-    const safeLimit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 500;
+    const safeLimit = Number.isFinite(limit)
+      ? Math.max(0, Math.floor(limit))
+      : 500;
 
-    const [schema, rows] = await Promise.all([
-      this.duckDB.query<ColumnSchema>(`DESCRIBE ${sql}`),
-      this.duckDB.query<T>(`${sql} LIMIT ${safeLimit}`),
-    ]);
-
-    return { sql, schema, rows };
+    try {
+      const [schema, rows] = await Promise.all([
+        this.duckDB.query<ColumnSchema>(`DESCRIBE ${sql}`),
+        this.duckDB.query<T>(`${sql} LIMIT ${safeLimit}`),
+      ]);
+      return { sql, schema, rows };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new PipelineQueryError(message, sql);
+    }
   }
 
   /**
@@ -104,6 +94,7 @@ export class PipelineService {
     nodes: GraphNode[],
     edges: GraphEdge[],
     nodeId: string,
+    schemaCache?: Map<string, ColumnSchema[]>,
   ): Promise<Record<string, ColumnSchema[]>> {
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
     const node = nodeMap.get(nodeId);
@@ -112,41 +103,62 @@ export class PipelineService {
     }
 
     const def = getNodeDefinition(node.data.kind);
-    const incoming = edges.filter((e) => e.target === nodeId);
-    const schemas: Record<string, ColumnSchema[]> = {};
+    const cache = schemaCache ?? new Map<string, ColumnSchema[]>();
 
-    await Promise.all(
-      incoming.map(async (edge) => {
-        const targetHandle = edge.targetHandle ?? def.inputs[0] ?? "in";
-        const parent = nodeMap.get(edge.source);
-        if (!parent) {
-          schemas[targetHandle] = [];
-          return;
-        }
+    // Deduplicate incoming edges per targetHandle to avoid racing writes
+    const edgeByHandle = new Map<string, GraphEdge>();
+    for (const edge of edges) {
+      if (edge.target !== nodeId) {
+        continue;
+      }
+      const targetHandle = edge.targetHandle ?? def.inputs[0] ?? "in";
+      if (!edgeByHandle.has(targetHandle)) {
+        edgeByHandle.set(targetHandle, edge);
+      }
+    }
 
-        const parentDef = getNodeDefinition(parent.data.kind);
-        const sourceHandle =
-          edge.sourceHandle ?? parentDef.outputs[0] ?? "out";
+    const entries = await Promise.all(
+      Array.from(edgeByHandle.entries()).map(
+        async ([targetHandle, edge]): Promise<[string, ColumnSchema[]]> => {
+          const parent = nodeMap.get(edge.source);
+          if (!parent) {
+            return [targetHandle, []];
+          }
 
-        try {
-          const inputColumns = await this.resolveInputColumns(
-            nodes,
-            edges,
-            parent.id,
-          );
-          const { sql } = compilePipelineToSql(nodes, edges, parent.id, {
-            outputHandle: sourceHandle,
-            inputColumns,
-          });
-          schemas[targetHandle] = await this.duckDB.query<ColumnSchema>(
-            `DESCRIBE ${sql}`,
-          );
-        } catch {
-          schemas[targetHandle] = [];
-        }
-      }),
+          const parentDef = getNodeDefinition(parent.data.kind);
+          const sourceHandle =
+            edge.sourceHandle ?? parentDef.outputs[0] ?? "out";
+          const cacheKey = `${parent.id}:${sourceHandle}`;
+
+          const cached = cache.get(cacheKey);
+          if (cached) {
+            return [targetHandle, cached];
+          }
+
+          try {
+            const inputColumns = await this.resolveInputColumns(
+              nodes,
+              edges,
+              parent.id,
+              undefined,
+              cache,
+            );
+            const { sql } = compilePipelineToSql(nodes, edges, parent.id, {
+              outputHandle: sourceHandle,
+              inputColumns,
+            });
+            const schema = await this.duckDB.query<ColumnSchema>(
+              `DESCRIBE ${sql}`,
+            );
+            cache.set(cacheKey, schema);
+            return [targetHandle, schema];
+          } catch {
+            return [targetHandle, []];
+          }
+        },
+      ),
     );
 
-    return schemas;
+    return Object.fromEntries(entries);
   }
 }

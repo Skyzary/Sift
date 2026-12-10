@@ -6,12 +6,34 @@ export function escapeIdentifier(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
 
-export function formatSqlValue(raw: string): string {
+const STRING_TYPE_PATTERN = /^(VARCHAR|CHAR|TEXT|STRING|UUID|BPCHAR)/i;
+const NUMERIC_LITERAL_PATTERN = /^-?\d+(\.\d+)?$/;
+
+export function isStringColumnType(columnType?: string): boolean {
+  return columnType ? STRING_TYPE_PATTERN.test(columnType.trim()) : false;
+}
+
+export function isNumericOrBooleanLiteral(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return false;
+  }
+  return (
+    NUMERIC_LITERAL_PATTERN.test(trimmed) ||
+    trimmed.toLowerCase() === "true" ||
+    trimmed.toLowerCase() === "false"
+  );
+}
+
+export function formatSqlValue(raw: string, columnType?: string): string {
   const trimmed = raw.trim();
   if (trimmed === "") {
     return "''";
   }
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
+  if (isStringColumnType(columnType)) {
+    return escapeSqlString(raw);
+  }
+  if (NUMERIC_LITERAL_PATTERN.test(trimmed)) {
     return trimmed;
   }
   if (trimmed.toLowerCase() === "true" || trimmed.toLowerCase() === "false") {

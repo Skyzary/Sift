@@ -18,7 +18,10 @@ import type {
 } from "@/engine/types";
 import { getDataSetService, getPipelineService } from "@/services";
 import type { ColumnSchema, DataSetService } from "@/services/dataset-service";
-import type { PipelineService } from "@/services/pipeline-service";
+import {
+  PipelineQueryError,
+  type PipelineService,
+} from "@/services/pipeline-service";
 
 const DEFAULT_PREVIEW_LIMIT = 500;
 const SOURCE_NODE_START_X = 80;
@@ -370,7 +373,7 @@ export const createPipelineStore = (
           ? { x: sourceNode.position.x + 260, y: sourceNode.position.y }
           : { x: 120 + nodes.length * 60, y: 160 });
 
-      const def = getNodeDefinition(kind as PipelineNodeData["kind"]);
+      const def = getNodeDefinition(kind);
       const newNode: PipelineNode = {
         id: `${kind}-${crypto.randomUUID()}`,
         type: kind,
@@ -484,8 +487,9 @@ export const createPipelineStore = (
       });
 
       const pipelineSvc = resolvePipelineService();
+      const schemaCache = new Map<string, ColumnSchema[]>();
       const inputSchemasPromise = pipelineSvc
-        .getInputSchemas(nodes, edges, nodeId)
+        .getInputSchemas(nodes, edges, nodeId, schemaCache)
         .catch(() => ({}) as Record<string, ColumnSchema[]>);
 
       const previewPromise = pipelineSvc
@@ -495,11 +499,13 @@ export const createPipelineStore = (
           nodeId,
           DEFAULT_PREVIEW_LIMIT,
           activeOutput ?? undefined,
+          schemaCache,
         )
         .then((res) => ({ ok: true as const, res }))
         .catch((error) => ({
           ok: false as const,
           message: getErrorMessage(error),
+          sql: error instanceof PipelineQueryError ? error.sql : null,
         }));
 
       const [inputSchemas, previewOutcome] = await Promise.all([
@@ -528,7 +534,7 @@ export const createPipelineStore = (
           inputSchemas,
           previewRows: [],
           previewSchema: [],
-          previewSql: null,
+          previewSql: previewOutcome.sql,
           isLoadingPreview: false,
           error: previewOutcome.message,
         });

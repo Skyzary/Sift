@@ -1,5 +1,5 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { getNodeDefinition } from "@/store/node-meta";
+import { getNodeDefinition, summarizeNode } from "@/store/node-meta";
 import {
   usePipelineStore,
   type PipelineNode as PipelineFlowNode,
@@ -21,7 +21,7 @@ export function PipelineNode({
 }: NodeProps<PipelineFlowNode>) {
   const removeNode = usePipelineStore((s) => s.removeNode);
   const def = getNodeDefinition(data.kind);
-  const summary = def.summary(data as never);
+  const summary = summarizeNode(data);
 
   return (
     <div className={`${styles.node} ${selected ? styles.selected : ""}`}>

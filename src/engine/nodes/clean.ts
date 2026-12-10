@@ -1,4 +1,10 @@
-import { escapeIdentifier, formatSqlValue } from "../sql-utils";
+import {
+  escapeIdentifier,
+  escapeSqlString,
+  formatSqlValue,
+  isNumericOrBooleanLiteral,
+  isStringColumnType,
+} from "../sql-utils";
 import type { CleanNodeData } from "../types";
 import { defineNode } from "./types";
 
@@ -16,7 +22,8 @@ export const cleanNodeDef = defineNode<CleanNodeData>({
   }),
   compile: (data, ctx) => {
     const parent = ctx.inputs.in!;
-    const replacements: string[] = [];
+    const colTypes = ctx.inputColumnTypes?.in;
+    const columnExprs = new Map<string, { expr: string; isVarchar: boolean }>();
 
     for (const rule of data.rules) {
       if (!rule.column.trim()) {
@@ -24,24 +31,44 @@ export const cleanNodeDef = defineNode<CleanNodeData>({
       }
 
       const col = escapeIdentifier(rule.column);
-      let expr = col;
+      const colType = colTypes?.[rule.column];
+      const current = columnExprs.get(rule.column) ?? {
+        expr: col,
+        isVarchar: isStringColumnType(colType),
+      };
+
+      let { expr, isVarchar } = current;
 
       if (rule.trim) {
         expr = `TRIM(CAST(${expr} AS VARCHAR))`;
+        isVarchar = true;
       }
       if (rule.caseTransform === "lower") {
         expr = `LOWER(CAST(${expr} AS VARCHAR))`;
+        isVarchar = true;
       } else if (rule.caseTransform === "upper") {
         expr = `UPPER(CAST(${expr} AS VARCHAR))`;
+        isVarchar = true;
       }
       if (rule.coalesceValue !== "") {
-        expr = `COALESCE(${expr}, ${formatSqlValue(rule.coalesceValue)})`;
+        if (isVarchar) {
+          expr = `COALESCE(${expr}, ${escapeSqlString(rule.coalesceValue)})`;
+        } else if (isNumericOrBooleanLiteral(rule.coalesceValue)) {
+          expr = `COALESCE(${expr}, ${formatSqlValue(rule.coalesceValue, colType)})`;
+        } else {
+          expr = `COALESCE(CAST(${expr} AS VARCHAR), ${escapeSqlString(rule.coalesceValue)})`;
+          isVarchar = true;
+        }
       }
 
       if (expr !== col) {
-        replacements.push(`${expr} AS ${col}`);
+        columnExprs.set(rule.column, { expr, isVarchar });
       }
     }
+
+    const replacements = Array.from(columnExprs.entries()).map(
+      ([column, { expr }]) => `${expr} AS ${escapeIdentifier(column)}`,
+    );
 
     const sql =
       replacements.length === 0

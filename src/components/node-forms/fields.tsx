@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import type { ColumnSchema } from "@/services/dataset-service";
 import styles from "./node-forms.module.css";
+
+export const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 interface ColumnSelectProps {
   label?: string;
@@ -18,6 +21,9 @@ export function ColumnSelect({
   allowEmpty = true,
   onChange,
 }: ColumnSelectProps) {
+  const hasSelectedInColumns =
+    !value || columns.some((col) => col.column_name === value);
+
   return (
     <div className={styles.field}>
       {label && <span className={styles.fieldLabel}>{label}</span>}
@@ -27,6 +33,9 @@ export function ColumnSelect({
         onChange={(e) => onChange(e.target.value)}
       >
         {allowEmpty && <option value="">{placeholder}</option>}
+        {!hasSelectedInColumns && (
+          <option value={value}>{value}</option>
+        )}
         {columns.map((col) => (
           <option key={col.column_name} value={col.column_name}>
             {col.column_name} ({col.column_type})
@@ -98,17 +107,37 @@ export function NumberInput({
   step,
   onChange,
 }: NumberInputProps) {
+  const [raw, setRaw] = useState(() =>
+    Number.isFinite(value) ? String(value) : "",
+  );
+
+  useEffect(() => {
+    const parsed = raw.trim() === "" ? Number.NaN : Number(raw);
+    if (Number.isFinite(value) && parsed !== value) {
+      setRaw(String(value));
+    }
+  }, [value, raw]);
+
   return (
     <div className={styles.field}>
       {label && <span className={styles.fieldLabel}>{label}</span>}
       <input
         type="number"
         className={styles.input}
-        value={Number.isFinite(value) ? value : 0}
+        value={raw}
         min={min}
         max={max}
         step={step}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(e) => {
+          const nextRaw = e.target.value;
+          setRaw(nextRaw);
+          if (nextRaw.trim() !== "") {
+            const parsed = Number(nextRaw);
+            if (Number.isFinite(parsed)) {
+              onChange(parsed);
+            }
+          }
+        }}
       />
     </div>
   );

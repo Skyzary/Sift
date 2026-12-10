@@ -1,9 +1,7 @@
 import type { CleanNodeData, CleanRule } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
-import { ColumnSelect, TextInput } from "./fields";
+import { ColumnSelect, makeId, TextInput } from "./fields";
 import styles from "./node-forms.module.css";
-
-const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
 export interface CleanFormProps {
   data: CleanNodeData;

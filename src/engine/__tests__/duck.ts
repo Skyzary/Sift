@@ -2,10 +2,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import {
+  resolveInputColumns,
+  type DescribedColumn,
+} from "../resolve-input-columns";
 import { compilePipelineToSql, type CompileOptions } from "../sql-compiler";
-import { getNodeDefinition } from "../nodes";
 import type { GraphEdge, GraphNode } from "../types";
-import { resolveExecutionOrder } from "../dag";
 
 export class TestDuck {
   private instance: DuckDBInstance;
@@ -46,58 +48,15 @@ export class TestDuck {
     targetNodeId: string,
     outputHandle?: string,
   ): Promise<T[]> {
-    const inputColumns = await this.resolveInputColumns(
+    const inputColumns = await resolveInputColumns(
       nodes,
       edges,
       targetNodeId,
+      (describeSql) => this.query<DescribedColumn>(describeSql),
     );
     const opts: CompileOptions = { outputHandle, inputColumns };
     const { sql } = compilePipelineToSql(nodes, edges, targetNodeId, opts);
     return this.query<T>(sql);
-  }
-
-  private async resolveInputColumns(
-    nodes: GraphNode[],
-    edges: GraphEdge[],
-    targetId: string,
-  ): Promise<Map<string, Record<string, string[]>>> {
-    const ordered = resolveExecutionOrder(nodes, edges, targetId);
-    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-    const result = new Map<string, Record<string, string[]>>();
-
-    for (const node of ordered) {
-      const def = getNodeDefinition(node.data.kind);
-      if (!def.needsInputColumns) {
-        continue;
-      }
-
-      const incoming = edges.filter((e) => e.target === node.id);
-      const handleCols: Record<string, string[]> = {};
-
-      for (const edge of incoming) {
-        const parent = nodeMap.get(edge.source);
-        if (!parent) {
-          continue;
-        }
-        const parentDef = getNodeDefinition(parent.data.kind);
-        const targetHandle = edge.targetHandle ?? def.inputs[0] ?? "in";
-        const sourceHandle =
-          edge.sourceHandle ?? parentDef.outputs[0] ?? "out";
-
-        const { sql } = compilePipelineToSql(nodes, edges, parent.id, {
-          outputHandle: sourceHandle,
-          inputColumns: result,
-        });
-        const schema = await this.query<{ column_name: string }>(
-          `DESCRIBE ${sql}`,
-        );
-        handleCols[targetHandle] = schema.map((c) => c.column_name);
-      }
-
-      result.set(node.id, handleCols);
-    }
-
-    return result;
   }
 
   close(): void {

@@ -3,10 +3,44 @@ import {
   escapeSqlString,
   formatSqlValue,
 } from "../sql-utils";
-import type { FilterCondition, FilterNodeData } from "../types";
+import type {
+  FilterCondition,
+  FilterNodeData,
+  FilterOperator,
+} from "../types";
 import { defineNode } from "./types";
 
+const ALLOWED_FILTER_OPERATORS = new Set<FilterOperator>([
+  "=",
+  "!=",
+  ">",
+  ">=",
+  "<",
+  "<=",
+  "LIKE",
+  "ILIKE",
+  "IS NULL",
+  "IS NOT NULL",
+]);
+
+const ALLOWED_COMBINATORS = new Set<"AND" | "OR">(["AND", "OR"]);
+
+function validateOperator(operator: string): asserts operator is FilterOperator {
+  if (!ALLOWED_FILTER_OPERATORS.has(operator as FilterOperator)) {
+    throw new Error(`Недопустимый оператор фильтрации: "${operator}"`);
+  }
+}
+
+function validateCombinator(
+  combinator: string,
+): asserts combinator is "AND" | "OR" {
+  if (!ALLOWED_COMBINATORS.has(combinator as "AND" | "OR")) {
+    throw new Error(`Недопустимый логический оператор: "${combinator}"`);
+  }
+}
+
 function compileFilterCondition(cond: FilterCondition): string {
+  validateOperator(cond.operator);
   const col = escapeIdentifier(cond.column);
   if (cond.operator === "IS NULL" || cond.operator === "IS NOT NULL") {
     return `${col} ${cond.operator}`;
@@ -50,6 +84,7 @@ export const filterNodeDef = defineNode<FilterNodeData>({
           return expr;
         }
         const joiner = cond.combinator ?? data.combinator;
+        validateCombinator(joiner);
         return `${joiner} ${expr}`;
       })
       .join(" ");

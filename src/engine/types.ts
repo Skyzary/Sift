@@ -1,26 +1,4 @@
-export type NodeKind =
-  | "source"
-  | "filter"
-  | "clean"
-  | "select"
-  | "cast"
-  | "formula"
-  | "deduplicate"
-  | "aggregate"
-  | "join"
-  | "union"
-  | "window"
-  | "pivot"
-  | "unpivot"
-  | "json"
-  | "timeseries"
-  | "fuzzy"
-  | "geo"
-  | "customSql"
-  | "customJs"
-  | "healthCheck"
-  | "objectType"
-  | "linkType";
+export type NodeKind = PipelineNodeData["kind"];
 
 export type FilterOperator =
   | "="

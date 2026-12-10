@@ -14,14 +14,21 @@ export const sourceNodeDef = defineNode<SourceNodeData>({
     label: "Источник",
     fileName: "",
   }),
-  compile: (data, ctx) => ({
-    ctes: [
-      {
-        name: ctx.cteName,
-        sql: `SELECT * FROM ${escapeSqlString(data.fileName)}`,
-      },
-    ],
-    outputs: { out: ctx.cteName },
-  }),
+  compile: (data, ctx) => {
+    if (!data.fileName.trim()) {
+      throw new Error(
+        `Нода "${data.label}": не указан файл источника данных`,
+      );
+    }
+    return {
+      ctes: [
+        {
+          name: ctx.cteName,
+          sql: `SELECT * FROM ${escapeSqlString(data.fileName)}`,
+        },
+      ],
+      outputs: { out: ctx.cteName },
+    };
+  },
   summary: (data) => data.fileName || "Файл не задан",
 });

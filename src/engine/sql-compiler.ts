@@ -1,5 +1,5 @@
 import { resolveExecutionOrder } from "./dag";
-import { getNodeDefinition } from "./nodes";
+import { compileNode, getNodeDefinition } from "./nodes";
 import type { GraphEdge, GraphNode } from "./types";
 
 export interface CompileOptions {
@@ -55,6 +55,11 @@ export function compilePipelineToSql(
         edge.sourceHandle ?? parentDef.outputs[0] ?? "out";
       const parentCte = parentOutputs[sourceHandle];
       if (parentCte) {
+        if (inputs[targetHandle]) {
+          throw new Error(
+            `Нода "${node.data.label}": ко входу "${targetHandle}" подключено несколько связей`,
+          );
+        }
         inputs[targetHandle] = parentCte;
       }
     }
@@ -67,7 +72,7 @@ export function compilePipelineToSql(
       }
     }
 
-    const compiled = def.compile(node.data as never, {
+    const compiled = compileNode(node.data, {
       cteName,
       inputs,
       inputColumns: opts?.inputColumns?.get(node.id) ?? {},

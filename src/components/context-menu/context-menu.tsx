@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NodeKind } from "@/engine/types";
 import { getAllNodeDefinitions, type NodeCategory } from "@/store/node-meta";
 import styles from "./context-menu.module.css";
@@ -26,6 +26,11 @@ export function ContextMenu({
   onClose,
 }: ContextMenuProps) {
   const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    setQuery("");
+  }, [x, y, sourceNodeId]);
+
   const normalized = query.trim().toLowerCase();
 
   const defs = getAllNodeDefinitions().filter(
@@ -59,6 +64,16 @@ export function ContextMenu({
         value={query}
         autoFocus
         onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          } else if (e.key === "Enter" && defs.length > 0) {
+            e.preventDefault();
+            onSelect(defs[0].kind as Exclude<NodeKind, "source">);
+            onClose();
+          }
+        }}
       />
 
       {grouped.length === 0 ? (

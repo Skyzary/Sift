@@ -11,6 +11,7 @@ export interface CompileContext {
   cteName: string;
   inputs: Record<string, string | undefined>;
   inputColumns: Record<string, string[] | undefined>;
+  inputColumnTypes?: Record<string, Record<string, string> | undefined>;
   materializedFile?: string;
 }
 
@@ -39,7 +40,7 @@ export type AnyNodeDefinition = {
 }[RegisteredKind];
 
 export type NodeRegistry = {
-  [K in NodeKind]?: NodeDefinition<Extract<PipelineNodeData, { kind: K }>>;
+  [K in NodeKind]: NodeDefinition<Extract<PipelineNodeData, { kind: K }>>;
 };
 
 export function defineNode<D extends PipelineNodeData>(
