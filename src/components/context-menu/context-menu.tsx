@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NodeIcon } from "@/components/node-icon";
 import type { NodeKind } from "@/engine/types";
 import { getAllNodeDefinitions, type NodeCategory } from "@/store/node-meta";
 import styles from "./context-menu.module.css";
@@ -92,7 +93,13 @@ export function ContextMenu({
                   onClose();
                 }}
               >
-                <span className={styles.itemLabel}>+ {def.title}</span>
+                <span
+                  className={styles.itemLabel}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  <NodeIcon kind={def.kind} size={13} />
+                  {def.title}
+                </span>
                 <span className={styles.itemDesc}>{def.description}</span>
               </button>
             ))}

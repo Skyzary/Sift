@@ -1,5 +1,7 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { X } from "lucide-react";
+import { NodeIcon } from "@/components/node-icon";
 import {
   usePipelineStore,
   type PipelineNode,
@@ -16,7 +18,10 @@ function SourceNodeComponent({ id, data, selected }: NodeProps<PipelineNode>) {
   return (
     <div className={`${styles.node} ${selected ? styles.selected : ""}`}>
       <div className={styles.header}>
-        <span className={styles.badge}>Source</span>
+        <span className={styles.badge} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <NodeIcon kind="source" size={12} />
+          Source
+        </span>
         <button
           type="button"
           title="Удалить источник"
@@ -27,7 +32,7 @@ function SourceNodeComponent({ id, data, selected }: NodeProps<PipelineNode>) {
             void removeNode(id);
           }}
         >
-          ×
+          <X size={12} />
         </button>
       </div>
 

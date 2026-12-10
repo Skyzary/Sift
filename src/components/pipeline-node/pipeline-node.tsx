@@ -1,4 +1,6 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { X } from "lucide-react";
+import { NodeIcon } from "@/components/node-icon";
 import { getNodeDefinition, summarizeNode } from "@/store/node-meta";
 import {
   usePipelineStore,
@@ -46,7 +48,10 @@ export function PipelineNode({
       })}
 
       <div className={styles.header}>
-        <span className={styles.badge}>{def.title}</span>
+        <span className={styles.badge} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <NodeIcon kind={data.kind} size={12} />
+          {def.title}
+        </span>
         <button
           type="button"
           title="Удалить ноду"
@@ -56,7 +61,7 @@ export function PipelineNode({
             void removeNode(id);
           }}
         >
-          ×
+          <X size={12} />
         </button>
       </div>
 
