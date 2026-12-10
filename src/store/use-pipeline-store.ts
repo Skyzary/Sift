@@ -7,6 +7,7 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import { create } from "zustand";
+import { wouldCreateCycle } from "@/engine/dag";
 import type {
   CleanNodeData,
   FilterNodeData,
@@ -103,6 +104,29 @@ const createSourceNode = (
     kind: "source",
   },
 });
+
+export const isValidPipelineConnection = (
+  nodes: PipelineNode[],
+  edges: Edge[],
+  connection: Pick<Connection, "source" | "target">,
+): boolean => {
+  const { source, target } = connection;
+  if (!source || !target || source === target) {
+    return false;
+  }
+  const targetNode = nodes.find((n) => n.id === target);
+  if (!targetNode || targetNode.data.kind === "source") {
+    return false;
+  }
+  const hasIncomingEdge = edges.some((e) => e.target === target);
+  if (hasIncomingEdge) {
+    return false;
+  }
+  if (wouldCreateCycle(edges, source, target)) {
+    return false;
+  }
+  return true;
+};
 
 const createTransformNode = (
   kind: "filter" | "clean",
@@ -217,16 +241,31 @@ export const createPipelineStore = (
           });
         }
       }
+
+      const remainingSelectedId = get().selectedNodeId;
+      if (remainingSelectedId && !removedIds.has(remainingSelectedId)) {
+        void get().selectNode(remainingSelectedId);
+      }
     },
 
     onEdgesChange: (changes) => {
       if (changes.isEmpty()) {
         return;
       }
+      const hasEdgeRemoval = changes.getByType("remove").length > 0;
       set((state) => ({ edges: changes.applyTo(state.edges) }));
+      if (hasEdgeRemoval) {
+        const selectedId = get().selectedNodeId;
+        if (selectedId) {
+          void get().selectNode(selectedId);
+        }
+      }
     },
 
     onConnect: (connection) => {
+      if (!isValidPipelineConnection(get().nodes, get().edges, connection)) {
+        return;
+      }
       set((state) => ({ edges: addEdge(connection, state.edges) }));
       if (connection.target && get().selectedNodeId === connection.target) {
         void get().selectNode(connection.target);
@@ -334,7 +373,19 @@ export const createPipelineStore = (
         : get().edges;
 
       set({ nodes: nextNodes, edges: nextEdges });
-      await get().selectNode(newNode.id);
+      if (sourceNode) {
+        await get().selectNode(newNode.id);
+      } else {
+        previewRequestId += 1;
+        set({
+          selectedNodeId: newNode.id,
+          previewRows: [],
+          previewSchema: [],
+          previewSql: null,
+          isLoadingPreview: false,
+          error: null,
+        });
+      }
     },
 
     updateNodeData: async (nodeId, updater) => {
@@ -369,6 +420,16 @@ export const createPipelineStore = (
       }
 
       const isChangingNode = get().selectedNodeId !== nodeId;
+      const columnTypes =
+        !isChangingNode && get().previewSchema.length > 0
+          ? new Map(
+              get().previewSchema.map((col) => [
+                col.column_name,
+                col.column_type,
+              ]),
+            )
+          : undefined;
+
       const requestId = ++previewRequestId;
       set({
         selectedNodeId: nodeId,
@@ -384,6 +445,7 @@ export const createPipelineStore = (
             edges,
             nodeId,
             DEFAULT_PREVIEW_LIMIT,
+            columnTypes,
           );
 
         if (
@@ -428,6 +490,7 @@ export const createPipelineStore = (
           await resolveService().removeFile(node.data.fileName);
         }
 
+        let remainingSelectedId: string | null = null;
         set((state) => {
           if (!state.nodes.includes(node)) {
             return state;
@@ -441,6 +504,8 @@ export const createPipelineStore = (
 
           if (wasSelected) {
             previewRequestId += 1;
+          } else {
+            remainingSelectedId = state.selectedNodeId;
           }
 
           return {
@@ -451,12 +516,17 @@ export const createPipelineStore = (
                   selectedNodeId: null,
                   previewRows: [],
                   previewSchema: [],
+                  previewSql: null,
                   isLoadingPreview: false,
                   error: null,
                 }
               : {}),
           };
         });
+
+        if (remainingSelectedId) {
+          await get().selectNode(remainingSelectedId);
+        }
       } catch (error) {
         set({
           error: getErrorMessage(error),

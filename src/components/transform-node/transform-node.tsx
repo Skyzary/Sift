@@ -13,10 +13,22 @@ export function TransformNode({ id, data, selected }: NodeProps<PipelineNode>) {
   }
 
   const badge = data.kind === "filter" ? "Filter" : "Clean";
-  const summary =
-    data.kind === "filter"
-      ? `Условий: ${data.conditions.length} (${data.combinator})`
-      : `Правил: ${data.rules.length}`;
+  let summary: string;
+  if (data.kind === "filter") {
+    const count = data.conditions.length;
+    if (count <= 1) {
+      summary = `Условий: ${count}`;
+    } else {
+      const combinators = new Set(
+        data.conditions.slice(1).map((c) => c.combinator ?? data.combinator),
+      );
+      const combLabel =
+        combinators.size === 1 ? Array.from(combinators)[0] : "AND/OR";
+      summary = `Условий: ${count} (${combLabel})`;
+    }
+  } else {
+    summary = `Правил: ${data.rules.length}`;
+  }
 
   return (
     <div className={`${styles.node} ${selected ? styles.selected : ""}`}>

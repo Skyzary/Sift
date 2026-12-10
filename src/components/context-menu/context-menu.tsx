@@ -17,6 +17,8 @@ export function ContextMenu({
 }: ContextMenuProps) {
   return (
     <div
+      data-context-menu="true"
+      role="menu"
       className={styles.menu}
       style={{ left: x, top: y }}
       onContextMenu={(e) => e.preventDefault()}

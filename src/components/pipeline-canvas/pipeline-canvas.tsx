@@ -13,6 +13,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  type IsValidConnection,
   type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -20,6 +21,7 @@ import ContextMenu from "@/components/context-menu/context-menu";
 import SourceNode from "@/components/source-node/source-node";
 import TransformNode from "@/components/transform-node/transform-node";
 import {
+  isValidPipelineConnection,
   usePipelineStore,
   type PipelineNode,
 } from "@/store/use-pipeline-store";
@@ -39,9 +41,14 @@ const nodeTypes = {
   clean: TransformNode,
 };
 
+const MENU_WIDTH = 220;
+const MENU_HEIGHT = 160;
+const MENU_PADDING = 8;
+
 interface MenuState {
   x: number;
   y: number;
+  flowPosition: { x: number; y: number };
   sourceNodeId?: string;
 }
 
@@ -58,19 +65,60 @@ function PipelineCanvasInner() {
   const importSourceFile = usePipelineStore((s) => s.importSourceFile);
   const addTransformNode = usePipelineStore((s) => s.addTransformNode);
 
-  const openMenu = (
-    event: MouseEvent | ReactMouseEvent,
-    sourceNodeId?: string,
-  ) => {
-    event.preventDefault();
-    const bounds = wrapperRef.current?.getBoundingClientRect();
-    const x = bounds ? event.clientX - bounds.left : event.clientX;
-    const y = bounds ? event.clientY - bounds.top : event.clientY;
-    setMenu({ x, y, sourceNodeId });
-  };
-
   const { screenToFlowPosition, fitView } = useReactFlow<PipelineNode>();
   const wasRestoringRef = useRef(false);
+
+  const openMenu = useCallback(
+    (event: MouseEvent | ReactMouseEvent, sourceNodeId?: string) => {
+      event.preventDefault();
+      const bounds = wrapperRef.current?.getBoundingClientRect();
+      const rawX = bounds ? event.clientX - bounds.left : event.clientX;
+      const rawY = bounds ? event.clientY - bounds.top : event.clientY;
+      const maxX = bounds
+        ? Math.max(MENU_PADDING, bounds.width - MENU_WIDTH - MENU_PADDING)
+        : rawX;
+      const maxY = bounds
+        ? Math.max(MENU_PADDING, bounds.height - MENU_HEIGHT - MENU_PADDING)
+        : rawY;
+      const x = Math.min(Math.max(MENU_PADDING, rawX), maxX);
+      const y = Math.min(Math.max(MENU_PADDING, rawY), maxY);
+      const flowPosition = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
+      setMenu({ x, y, flowPosition, sourceNodeId });
+    },
+    [screenToFlowPosition],
+  );
+
+  useEffect(() => {
+    if (!menu) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenu(null);
+      }
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-context-menu="true"]')) {
+        return;
+      }
+      setMenu(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [menu]);
+
+  const isValidConnection: IsValidConnection = useCallback(
+    (connection) => isValidPipelineConnection(nodes, edges, connection),
+    [nodes, edges],
+  );
 
   useEffect(() => {
     if (isRestoring) {
@@ -159,8 +207,11 @@ function PipelineCanvasInner() {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        isValidConnection={isValidConnection}
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
+        onMoveStart={() => setMenu(null)}
+        onNodeDragStart={() => setMenu(null)}
         onPaneContextMenu={(event) => openMenu(event)}
         onNodeContextMenu={(event, node: PipelineNode) =>
           openMenu(event, node.id)
@@ -180,7 +231,7 @@ function PipelineCanvasInner() {
           onSelect={(kind) =>
             void addTransformNode(
               kind,
-              menu.sourceNodeId ? undefined : { x: menu.x, y: menu.y },
+              menu.sourceNodeId ? undefined : menu.flowPosition,
               menu.sourceNodeId,
             )
           }

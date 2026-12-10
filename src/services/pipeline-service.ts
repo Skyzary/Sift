@@ -24,9 +24,10 @@ export class PipelineService {
     edges: GraphEdge[],
     targetNodeId: string,
     limit = 500,
+    columnTypes?: ReadonlyMap<string, string>,
   ): Promise<NodePreviewResult<T>> {
-    const { sql } = compilePipelineToSql(nodes, edges, targetNodeId);
-    const safeLimit = Math.max(0, Math.floor(limit));
+    const { sql } = compilePipelineToSql(nodes, edges, targetNodeId, columnTypes);
+    const safeLimit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 500;
 
     const [schema, rows] = await Promise.all([
       this.duckDB.query<ColumnSchema>(`DESCRIBE ${sql}`),

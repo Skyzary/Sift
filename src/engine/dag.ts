@@ -1,6 +1,56 @@
 import type { GraphEdge, GraphNode } from "./types";
 
 /**
+ * Строит карту входящих связей: target -> source[]
+ */
+export function buildParentsMap(edges: GraphEdge[]): Map<string, string[]> {
+  const parentsMap = new Map<string, string[]>();
+  for (const edge of edges) {
+    const parents = parentsMap.get(edge.target) ?? [];
+    parents.push(edge.source);
+    parentsMap.set(edge.target, parents);
+  }
+  return parentsMap;
+}
+
+/**
+ * Проверяет, приведёт ли добавление ребра source -> target к образованию цикла.
+ */
+export function wouldCreateCycle(
+  edges: GraphEdge[],
+  source: string,
+  target: string,
+): boolean {
+  if (source === target) {
+    return true;
+  }
+  const parentsMap = buildParentsMap(edges);
+  const visited = new Set<string>();
+  const stack = [source];
+
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (current === target) {
+      return true;
+    }
+    if (visited.has(current)) {
+      continue;
+    }
+    visited.add(current);
+    const parents = parentsMap.get(current);
+    if (parents) {
+      for (const parent of parents) {
+        if (!visited.has(parent)) {
+          stack.push(parent);
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
  * Возвращает упорядоченную цепочку предков для targetNodeId (включая саму ноду)
  * в топологическом порядке (от источников к целевой ноде).
  * Выбрасывает ошибку при обнаружении цикла.
@@ -15,13 +65,7 @@ export function resolveExecutionOrder(
     throw new Error(`Нода "${targetNodeId}" не найдена в графе`);
   }
 
-  // Строим карту входящих связей: target -> source[]
-  const parentsMap = new Map<string, string[]>();
-  for (const edge of edges) {
-    const parents = parentsMap.get(edge.target) ?? [];
-    parents.push(edge.source);
-    parentsMap.set(edge.target, parents);
-  }
+  const parentsMap = buildParentsMap(edges);
 
   const visited = new Set<string>();
   const visiting = new Set<string>();
