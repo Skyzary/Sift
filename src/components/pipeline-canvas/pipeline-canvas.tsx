@@ -135,11 +135,18 @@ function PipelineCanvasInner() {
     }
   }, [isRestoring, nodes.length, fitView]);
 
+  const prevLayoutVersionRef = useRef(layoutVersion);
+
   useEffect(() => {
+    if (layoutVersion === prevLayoutVersionRef.current) {
+      return;
+    }
+    prevLayoutVersionRef.current = layoutVersion;
     if (layoutVersion > 0) {
-      requestAnimationFrame(() => {
+      const rafId = requestAnimationFrame(() => {
         void fitView({ padding: 0.2, duration: 300 });
       });
+      return () => cancelAnimationFrame(rafId);
     }
   }, [layoutVersion, fitView]);
 

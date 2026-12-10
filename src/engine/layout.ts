@@ -34,7 +34,10 @@ export function computeLayeredLayout<N extends LayoutNode>(
   const verticalGap = opts.verticalGap ?? 140;
   const startX = opts.startX ?? 60;
   const startY = opts.startY ?? 60;
-  const maxPerColumn = Math.max(1, opts.maxPerColumn ?? 6);
+  const maxPerColumn = Math.max(
+    1,
+    Math.floor(Number.isFinite(opts.maxPerColumn) ? opts.maxPerColumn! : 6),
+  );
 
   const nodeIds = new Set(nodes.map((n) => n.id));
   const rawChildren = new Map<string, string[]>();
@@ -206,10 +209,23 @@ export function computeLayeredLayout<N extends LayoutNode>(
     xCursor += subCols * horizontalGap;
   }
 
-  return nodes.map((node) => ({
-    ...node,
-    position: posById.get(node.id) ?? node.position,
-  }));
+  let changed = false;
+  const result = nodes.map((node) => {
+    const nextPos = posById.get(node.id);
+    if (
+      !nextPos ||
+      (nextPos.x === node.position.x && nextPos.y === node.position.y)
+    ) {
+      return node;
+    }
+    changed = true;
+    return {
+      ...node,
+      position: nextPos,
+    };
+  });
+
+  return changed ? result : (nodes as N[]);
 }
 
 export interface RadialLayoutOptions {
@@ -224,18 +240,22 @@ export interface RadialLayoutOptions {
  * центральный хаб в середине, соседи по BFS-кольцам с сортировкой по углу родителя.
  */
 export function computeRadialLayout<N extends LayoutNode>(
-  nodes: N[],
-  edges: LayoutEdge[],
+  nodes: readonly N[],
+  edges: readonly LayoutEdge[],
   opts: RadialLayoutOptions = {},
 ): N[] {
   if (nodes.length === 0) {
-    return nodes;
+    return nodes as N[];
   }
 
   const centerX = opts.centerX ?? 400;
   const centerY = opts.centerY ?? 300;
-  const ringGap = opts.ringGap ?? 260;
-  const arcSpacing = opts.arcSpacing ?? 220;
+  const ringGap =
+    Number.isFinite(opts.ringGap) && opts.ringGap! > 0 ? opts.ringGap! : 260;
+  const arcSpacing =
+    Number.isFinite(opts.arcSpacing) && opts.arcSpacing! > 0
+      ? opts.arcSpacing!
+      : 220;
 
   const nodeIds = new Set(nodes.map((n) => n.id));
   const adj = new Map<string, Set<string>>();
@@ -305,7 +325,10 @@ export function computeRadialLayout<N extends LayoutNode>(
     if (ringDepth === 0) {
       for (const n of group) {
         angleById.set(n.id, 0);
-        posById.set(n.id, { x: centerX, y: centerY });
+        posById.set(n.id, {
+          x: Math.round(centerX),
+          y: Math.round(centerY),
+        });
       }
       continue;
     }
