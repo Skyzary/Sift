@@ -3,20 +3,22 @@ import { compilePipelineToSql } from "@/engine/sql-compiler";
 import { escapeIdentifier, escapeSqlString } from "@/engine/sql-utils";
 import type { GraphEdge, GraphNode } from "@/engine/types";
 import type { PipelineService } from "./pipeline-service";
+import { rowsToXlsxBuffer } from "@/utils/xlsx";
 
-export type ExportFormat = "csv" | "parquet" | "json" | "duckdb";
+export type ExportFormat = "csv" | "parquet" | "json" | "xlsx" | "duckdb";
 
 const MIME_BY_FORMAT: Record<ExportFormat, string> = {
   csv: "text/csv;charset=utf-8",
   parquet: "application/octet-stream",
   json: "application/json;charset=utf-8",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   duckdb: "application/octet-stream",
 };
 
 export function buildExportStatements(
   sql: string,
   fileName: string,
-  format: ExportFormat,
+  format: Exclude<ExportFormat, "xlsx">,
   dbAlias = "sift_export",
 ): string[] {
   const escapedFile = escapeSqlString(fileName);
@@ -86,6 +88,14 @@ export class ExportService {
     const ts = Date.now();
     const uniqueSuffix = Math.random().toString(36).slice(2, 8);
     const fileName = `sift_export_${ts}.${format}`;
+
+    if (format === "xlsx") {
+      const rows = await this.duckDB.query<Record<string, unknown>>(sql);
+      const buffer = rowsToXlsxBuffer(rows);
+      const blob = new Blob([buffer], { type: MIME_BY_FORMAT.xlsx });
+      return { fileName, blob };
+    }
+
     const dbAlias = `sift_export_${ts}_${uniqueSuffix}`;
     const statements = buildExportStatements(sql, fileName, format, dbAlias);
 

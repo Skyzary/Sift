@@ -178,6 +178,7 @@ export function PreviewPanel() {
             <option value="csv">CSV (.csv)</option>
             <option value="parquet">Parquet (.parquet)</option>
             <option value="json">JSON (.json)</option>
+            <option value="xlsx">Excel (.xlsx)</option>
             <option value="duckdb">DuckDB (.duckdb)</option>
           </select>
         </div>

@@ -29,7 +29,7 @@ import {
 } from "@/store/use-pipeline-store";
 import styles from "./pipeline-canvas.module.css";
 
-const SUPPORTED_EXTENSIONS = [".csv", ".json", ".parquet"] as const;
+const SUPPORTED_EXTENSIONS = [".csv", ".json", ".parquet", ".xlsx"] as const;
 const MULTI_DROP_OFFSET_X = 260;
 
 const isSupportedFile = (fileName: string): boolean => {

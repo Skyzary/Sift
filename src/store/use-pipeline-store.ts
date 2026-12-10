@@ -32,6 +32,7 @@ import {
 } from "@/services/pipeline-service";
 import type { ProjectService } from "@/services/project-service";
 import { downloadBlob } from "@/utils/download";
+import { isXlsxFile, xlsxToCsvFile } from "@/utils/xlsx";
 import { cancelPendingAutosave, syncAutosaveSignature } from "./persistence";
 
 const DEFAULT_PREVIEW_LIMIT = 500;
@@ -396,28 +397,34 @@ export const createPipelineStore = (
       const previousSelectedNodeId = get().selectedNodeId;
       const service = resolveService();
       let imported = false;
+      let targetFileName = file.name;
 
       set({ error: null });
 
       try {
-        await service.importFile(file.name, file);
+        const targetFile = isXlsxFile(file.name)
+          ? await xlsxToCsvFile(file)
+          : file;
+        targetFileName = targetFile.name;
+
+        await service.importFile(targetFileName, targetFile);
         imported = true;
 
         const [previewSchema, previewRows] = await Promise.all([
-          service.getSchema(file.name),
-          service.getPreview(file.name, DEFAULT_PREVIEW_LIMIT),
+          service.getSchema(targetFileName),
+          service.getPreview(targetFileName, DEFAULT_PREVIEW_LIMIT),
         ]);
 
-        let targetNodeId = `source-${file.name}`;
+        let targetNodeId = `source-${targetFileName}`;
 
         set((state) => {
           const existing = state.nodes.find(
-            (n) => n.data.kind === "source" && n.data.fileName === file.name,
+            (n) => n.data.kind === "source" && n.data.fileName === targetFileName,
           );
           const node =
             existing ??
             createSourceNode(
-              file.name,
+              targetFileName,
               position ?? getNextSourceNodePosition(state.nodes),
             );
           targetNodeId = node.id;
@@ -446,7 +453,7 @@ export const createPipelineStore = (
         });
       } catch (error) {
         if (imported) {
-          await service.removeFile(file.name).catch(() => {});
+          await service.removeFile(targetFileName).catch(() => {});
         }
         set({
           error: getErrorMessage(error),
