@@ -6,7 +6,7 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import { create } from "zustand";
-import { computeLayeredLayout } from "@/engine/layout";
+import { computeLayeredLayout, type LayoutOptions } from "@/engine/layout";
 import { getActionService, getOntologyService } from "@/services";
 import type {
   ObjectInstance,
@@ -26,6 +26,11 @@ function instanceNodeId(typeName: string, primaryKey: string): string {
   return `${typeName}:${primaryKey}`;
 }
 
+const ONTOLOGY_LAYOUT_OPTIONS: LayoutOptions = {
+  horizontalGap: 320,
+  verticalGap: 110,
+};
+
 let searchRequestId = 0;
 let ontologyRequestId = 0;
 
@@ -36,6 +41,7 @@ interface OntologyStore {
   edges: Edge[];
   selectedObject: ObjectInstance | null;
   auditLog: AuditLogEntry[];
+  layoutVersion: number;
   loading: boolean;
   error: string | null;
 
@@ -72,6 +78,7 @@ const EMPTY_ONTOLOGY_STATE = {
   edges: [] as Edge[],
   selectedObject: null as ObjectInstance | null,
   auditLog: [] as AuditLogEntry[],
+  layoutVersion: 0,
   loading: false,
   error: null as string | null,
 };
@@ -228,9 +235,6 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         }
       }
 
-      const cx = centerNode?.position.x ?? 320;
-      const cy = centerNode?.position.y ?? 220;
-
       const flatNeighbours: { linkName: string; instance: ObjectInstance }[] =
         [];
       for (const group of groups) {
@@ -242,27 +246,17 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       let nextEdges = [...get().edges];
       const existingEdgeIds = new Set(nextEdges.map((e) => e.id));
 
-      const radius = Math.max(
-        260,
-        Math.round((flatNeighbours.length * 140) / (2 * Math.PI)),
-      );
-
-      flatNeighbours.forEach((item, index) => {
+      for (const item of flatNeighbours) {
         const nid = instanceNodeId(
           item.instance.typeName,
           item.instance.primaryKey,
         );
         const existingNode = nodeMap.get(nid);
         if (!existingNode) {
-          const angle =
-            (2 * Math.PI * index) / Math.max(1, flatNeighbours.length);
           nodeMap.set(nid, {
             id: nid,
             type: "objectInstance",
-            position: {
-              x: Math.round(cx + radius * Math.cos(angle)),
-              y: Math.round(cy + radius * Math.sin(angle)),
-            },
+            position: { x: 0, y: 0 },
             data: { instance: item.instance },
           });
         } else {
@@ -285,14 +279,16 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
             nextEdges,
           );
         }
-      });
+      }
 
       set({
-        nodes: computeLayeredLayout(Array.from(nodeMap.values()), nextEdges, {
-          horizontalGap: 320,
-          verticalGap: 110,
-        }),
+        nodes: computeLayeredLayout(
+          Array.from(nodeMap.values()),
+          nextEdges,
+          ONTOLOGY_LAYOUT_OPTIONS,
+        ),
         edges: nextEdges,
+        layoutVersion: get().layoutVersion + 1,
         loading: false,
       });
     } catch (error) {
@@ -384,8 +380,20 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     }
   },
   autoLayout: () => {
-    const { nodes, edges } = get();
-    set({ nodes: computeLayeredLayout(nodes, edges) });
+    const { nodes, edges, layoutVersion } = get();
+    if (nodes.length === 0) {
+      return;
+    }
+    const nextNodes = computeLayeredLayout(
+      nodes,
+      edges,
+      ONTOLOGY_LAYOUT_OPTIONS,
+    );
+    if (nextNodes === nodes) {
+      set({ layoutVersion: layoutVersion + 1 });
+      return;
+    }
+    set({ nodes: nextNodes, layoutVersion: layoutVersion + 1 });
   },
 }));
 

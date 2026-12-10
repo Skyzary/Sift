@@ -16,16 +16,17 @@ export interface LayoutOptions {
 }
 
 /**
- * Раскладывает DAG слева направо по слоям с центрированием по вертикали
+ * Раскладывает граф слева направо по слоям с центрированием по вертикали
  * и сортировкой по средней позиции родителей (уменьшение пересечений рёбер).
+ * Циклы разрываются удалением обратных рёбер (DFS) перед назначением слоёв.
  */
 export function computeLayeredLayout<N extends LayoutNode>(
-  nodes: N[],
-  edges: LayoutEdge[],
+  nodes: readonly N[],
+  edges: readonly LayoutEdge[],
   opts: LayoutOptions = {},
 ): N[] {
   if (nodes.length === 0) {
-    return nodes;
+    return nodes as N[];
   }
 
   const horizontalGap = opts.horizontalGap ?? 280;
@@ -34,26 +35,82 @@ export function computeLayeredLayout<N extends LayoutNode>(
   const startY = opts.startY ?? 60;
 
   const nodeIds = new Set(nodes.map((n) => n.id));
+  const rawChildren = new Map<string, string[]>();
+  for (const n of nodes) {
+    rawChildren.set(n.id, []);
+  }
+
+  // Дедупликация параллельных рёбер и фильтрация самопетель / несуществующих узлов
+  const seenEdges = new Set<string>();
+  for (const e of edges) {
+    if (
+      !nodeIds.has(e.source) ||
+      !nodeIds.has(e.target) ||
+      e.source === e.target
+    ) {
+      continue;
+    }
+    const edgeKey = `${e.source}\0${e.target}`;
+    if (seenEdges.has(edgeKey)) {
+      continue;
+    }
+    seenEdges.add(edgeKey);
+    rawChildren.get(e.source)!.push(e.target);
+  }
+
+  // Итеративный DFS для удаления обратных рёбер (разрыв циклов)
+  // 0 = не посещён, 1 = в текущем стеке, 2 = завершён
+  const visitState = new Map<string, number>();
   const parentsMap = new Map<string, string[]>();
   const childrenMap = new Map<string, string[]>();
   const inDegree = new Map<string, number>();
 
   for (const n of nodes) {
+    visitState.set(n.id, 0);
     parentsMap.set(n.id, []);
     childrenMap.set(n.id, []);
     inDegree.set(n.id, 0);
   }
 
-  for (const e of edges) {
-    if (!nodeIds.has(e.source) || !nodeIds.has(e.target) || e.source === e.target) {
+  for (const n of nodes) {
+    if (visitState.get(n.id) !== 0) {
       continue;
     }
-    parentsMap.get(e.target)!.push(e.source);
-    childrenMap.get(e.source)!.push(e.target);
-    inDegree.set(e.target, (inDegree.get(e.target) ?? 0) + 1);
+    visitState.set(n.id, 1);
+    const stack: Array<{ id: string; nextIdx: number }> = [
+      { id: n.id, nextIdx: 0 },
+    ];
+
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1];
+      const neighbors = rawChildren.get(top.id)!;
+
+      if (top.nextIdx >= neighbors.length) {
+        visitState.set(top.id, 2);
+        stack.pop();
+        continue;
+      }
+
+      const targetId = neighbors[top.nextIdx++];
+      const targetState = visitState.get(targetId) ?? 0;
+
+      if (targetState === 1) {
+        // Обратное ребро — пропускаем, чтобы разорвать цикл
+        continue;
+      }
+
+      childrenMap.get(top.id)!.push(targetId);
+      parentsMap.get(targetId)!.push(top.id);
+      inDegree.set(targetId, (inDegree.get(targetId) ?? 0) + 1);
+
+      if (targetState === 0) {
+        visitState.set(targetId, 1);
+        stack.push({ id: targetId, nextIdx: 0 });
+      }
+    }
   }
 
-  // Алгоритм Кана для назначения слоёв (устойчив к циклам)
+  // Алгоритм Кана для назначения слоёв (longest-path)
   const layerMap = new Map<string, number>();
   const queue: string[] = [];
 
@@ -80,13 +137,6 @@ export function computeLayeredLayout<N extends LayoutNode>(
     }
   }
 
-  // Если остались узлы в циклах, помещаем их в слой 0
-  for (const n of nodes) {
-    if (!layerMap.has(n.id)) {
-      layerMap.set(n.id, 0);
-    }
-  }
-
   const layers = new Map<number, N[]>();
   for (const n of nodes) {
     const layer = layerMap.get(n.id) ?? 0;
@@ -96,10 +146,13 @@ export function computeLayeredLayout<N extends LayoutNode>(
   }
 
   const sortedLayerKeys = Array.from(layers.keys()).sort((a, b) => a - b);
-  const maxRows = Math.max(
-    1,
-    ...sortedLayerKeys.map((k) => layers.get(k)!.length),
-  );
+  let maxRows = 1;
+  for (const key of sortedLayerKeys) {
+    const len = layers.get(key)!.length;
+    if (len > maxRows) {
+      maxRows = len;
+    }
+  }
   const totalHeight = (maxRows - 1) * verticalGap;
 
   const yById = new Map<string, number>();
@@ -109,17 +162,28 @@ export function computeLayeredLayout<N extends LayoutNode>(
     const group = layers.get(layerKey)!;
 
     if (layerKey > 0) {
-      group.sort((a, b) => {
-        const avgY = (id: string) => {
-          const parents = parentsMap.get(id) ?? [];
-          const ys = parents
-            .map((p) => yById.get(p))
-            .filter((v): v is number => v !== undefined);
-          if (ys.length === 0) return Number.MAX_SAFE_INTEGER;
-          return ys.reduce((sum, v) => sum + v, 0) / ys.length;
-        };
-        return avgY(a.id) - avgY(b.id);
-      });
+      const avgYById = new Map<string, number>();
+      for (const node of group) {
+        const parents = parentsMap.get(node.id) ?? [];
+        let sum = 0;
+        let count = 0;
+        for (const p of parents) {
+          const py = yById.get(p);
+          if (py !== undefined) {
+            sum += py;
+            count += 1;
+          }
+        }
+        avgYById.set(
+          node.id,
+          count === 0 ? Number.MAX_SAFE_INTEGER : sum / count,
+        );
+      }
+      group.sort(
+        (a, b) =>
+          (avgYById.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+          (avgYById.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+      );
     }
 
     const groupHeight = (group.length - 1) * verticalGap;
@@ -133,8 +197,21 @@ export function computeLayeredLayout<N extends LayoutNode>(
     });
   }
 
-  return nodes.map((node) => ({
-    ...node,
-    position: posById.get(node.id) ?? node.position,
-  }));
+  let changed = false;
+  const result = nodes.map((node) => {
+    const nextPos = posById.get(node.id);
+    if (
+      !nextPos ||
+      (nextPos.x === node.position.x && nextPos.y === node.position.y)
+    ) {
+      return node;
+    }
+    changed = true;
+    return {
+      ...node,
+      position: nextPos,
+    };
+  });
+
+  return changed ? result : (nodes as N[]);
 }

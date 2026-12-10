@@ -61,6 +61,7 @@ function PipelineCanvasInner() {
   const nodes = usePipelineStore((s) => s.nodes);
   const edges = usePipelineStore((s) => s.edges);
   const isRestoring = usePipelineStore((s) => s.isRestoring);
+  const layoutVersion = usePipelineStore((s) => s.layoutVersion);
   const onNodesChange = usePipelineStore((s) => s.onNodesChange);
   const onEdgesChange = usePipelineStore((s) => s.onEdgesChange);
   const onConnect = usePipelineStore((s) => s.onConnect);
@@ -133,6 +134,12 @@ function PipelineCanvasInner() {
       void fitView();
     }
   }, [isRestoring, nodes.length, fitView]);
+
+  useEffect(() => {
+    if (layoutVersion > 0) {
+      void fitView();
+    }
+  }, [layoutVersion, fitView]);
 
   const handleDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
     if (!e.dataTransfer.types.includes("Files")) {

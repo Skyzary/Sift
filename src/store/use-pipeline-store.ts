@@ -79,6 +79,7 @@ export interface PipelineStore {
   isRestoring: boolean;
   isExporting: boolean;
   isResetting: boolean;
+  layoutVersion: number;
   error: string | null;
 
   onNodesChange: OnNodesChange<PipelineNode>;
@@ -300,6 +301,7 @@ export const createPipelineStore = (
     isRestoring: false,
     isExporting: false,
     isResetting: false,
+    layoutVersion: 0,
     error: null,
 
     onNodesChange: (changes) => {
@@ -974,8 +976,16 @@ export const createPipelineStore = (
     },
 
     autoLayout: () => {
-      const { nodes, edges } = get();
-      set({ nodes: computeLayeredLayout(nodes, edges) });
+      const { nodes, edges, layoutVersion } = get();
+      if (nodes.length === 0) {
+        return;
+      }
+      const nextNodes = computeLayeredLayout(nodes, edges);
+      if (nextNodes === nodes) {
+        set({ layoutVersion: layoutVersion + 1 });
+        return;
+      }
+      set({ nodes: nextNodes, layoutVersion: layoutVersion + 1 });
     },
   }));
 };

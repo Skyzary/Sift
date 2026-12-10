@@ -35,6 +35,7 @@ export function App() {
   const importProjectFile = usePipelineStore((s) => s.importProjectFile);
   const newProject = usePipelineStore((s) => s.newProject);
   const isResetting = usePipelineStore((s) => s.isResetting);
+  const isPipelineEmpty = usePipelineStore((s) => s.nodes.length === 0);
   const autoLayoutPipeline = usePipelineStore((s) => s.autoLayout);
   const hasRestoredRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -42,6 +43,7 @@ export function App() {
   const [isNewProjectDialogOpen, setIsNewProjectDialogOpen] = useState(false);
 
   const loadOntology = useOntologyStore((s) => s.loadOntology);
+  const isOntologyEmpty = useOntologyStore((s) => s.nodes.length === 0);
   const autoLayoutOntology = useOntologyStore((s) => s.autoLayout);
   const resetOntology = useOntologyStore((s) => s.reset);
 
@@ -153,6 +155,9 @@ export function App() {
           <button
             type="button"
             className={styles.secondaryButton}
+            disabled={
+              activeView === "pipeline" ? isPipelineEmpty : isOntologyEmpty
+            }
             onClick={() =>
               activeView === "pipeline"
                 ? autoLayoutPipeline()

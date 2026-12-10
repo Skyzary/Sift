@@ -4,13 +4,17 @@ import {
   Controls,
   ReactFlow,
   ReactFlowProvider,
+  useReactFlow,
   type NodeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import AuditLogPanel from "@/components/audit-log-panel/audit-log-panel";
 import ObjectInspector from "@/components/object-inspector/object-inspector";
 import ObjectInstanceNode from "@/components/object-instance-node/object-instance-node";
-import { useOntologyStore } from "@/store/use-ontology-store";
+import {
+  useOntologyStore,
+  type OntologyFlowNode,
+} from "@/store/use-ontology-store";
 import styles from "./ontology-explorer.module.css";
 
 const ontologyNodeTypes: NodeTypes = {
@@ -23,6 +27,8 @@ function OntologyExplorerInner() {
   const nodes = useOntologyStore((s) => s.nodes);
   const edges = useOntologyStore((s) => s.edges);
   const error = useOntologyStore((s) => s.error);
+  const layoutVersion = useOntologyStore((s) => s.layoutVersion);
+  const { fitView } = useReactFlow<OntologyFlowNode>();
 
   const onNodesChange = useOntologyStore((s) => s.onNodesChange);
   const onEdgesChange = useOntologyStore((s) => s.onEdgesChange);
@@ -34,6 +40,12 @@ function OntologyExplorerInner() {
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeType = selectedType || objectTypes[0]?.name || "";
+
+  useEffect(() => {
+    if (layoutVersion > 0) {
+      void fitView();
+    }
+  }, [layoutVersion, fitView]);
 
   useEffect(() => {
     return () => {
