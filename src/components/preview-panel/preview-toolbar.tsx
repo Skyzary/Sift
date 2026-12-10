@@ -1,6 +1,9 @@
+import { useEffect, useRef, useState } from "react";
 import {
   BarChart3,
+  ChevronDown,
   Code2,
+  Download,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -34,6 +37,14 @@ interface PreviewToolbarProps {
   onToggleFullscreen: () => void;
 }
 
+const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
+  { format: "csv", label: "CSV (.csv)" },
+  { format: "xlsx", label: "Excel (.xlsx)" },
+  { format: "parquet", label: "Parquet (.parquet)" },
+  { format: "json", label: "JSON (.json)" },
+  { format: "duckdb", label: "DuckDB (.duckdb)" },
+];
+
 export function PreviewToolbar({
   title,
   error,
@@ -58,6 +69,28 @@ export function PreviewToolbar({
   onToggleFullscreen,
 }: PreviewToolbarProps) {
   const hasMultipleOutputs = outputs.length > 1;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const exportDisabled = isExporting || isLoadingPreview || Boolean(error);
 
   return (
     <div className={styles.toolbar}>
@@ -66,10 +99,10 @@ export function PreviewToolbar({
         {!error && (
           <span className={styles.rowCount}>
             {isLoadingPreview
-              ? "Загрузка..."
+              ? "Загрузка…"
               : searchQuery.trim()
-                ? `Строк: ${totalRows} / ${unfilteredRowsCount}`
-                : `Строк: ${totalRows}`}
+                ? `${totalRows} / ${unfilteredRowsCount}`
+                : `${totalRows} строк`}
           </span>
         )}
       </div>
@@ -100,19 +133,19 @@ export function PreviewToolbar({
             value={searchQuery}
             onChange={onSearchChange}
             placeholder="Поиск по таблице..."
-            width={175}
+            width={165}
           />
         )}
 
         {viewMode === "table" && sortRulesCount > 0 && (
           <button
             type="button"
-            className={styles.toggleBtn}
+            className={styles.iconBtn}
             onClick={onClearSort}
-            title="Сбросить сортировку таблицы"
+            title={`Сбросить сортировку (${sortRulesCount})`}
+            aria-label={`Сбросить сортировку (${sortRulesCount})`}
           >
-            <RotateCcw size={12} />
-            Сбросить сортировку ({sortRulesCount})
+            <RotateCcw size={13} />
           </button>
         )}
 
@@ -139,47 +172,69 @@ export function PreviewToolbar({
           </button>
         </div>
 
-        {previewSql && (
+        <div className={styles.menuWrapper} ref={menuRef}>
           <button
             type="button"
             className={`${styles.toggleBtn} ${
               showSql ? styles.toggleBtnActive : ""
             }`}
-            onClick={onToggleSql}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
           >
-            <Code2 size={13} />
-            SQL
+            <Download size={13} />
+            {isExporting ? "Экспорт…" : "Экспорт"}
+            <ChevronDown size={12} />
           </button>
-        )}
-
-        <select
-          className={styles.exportSelect}
-          value=""
-          disabled={isExporting || isLoadingPreview || Boolean(error)}
-          aria-label="Экспорт результата"
-          onChange={(e) => {
-            const fmt = e.target.value as ExportFormat | "";
-            if (fmt) onExport(fmt);
-          }}
-        >
-          <option value="">{isExporting ? "Экспорт..." : "Экспорт ▾"}</option>
-          <option value="csv">CSV (.csv)</option>
-          <option value="parquet">Parquet (.parquet)</option>
-          <option value="json">JSON (.json)</option>
-          <option value="xlsx">Excel (.xlsx)</option>
-          <option value="duckdb">DuckDB (.duckdb)</option>
-        </select>
+          {menuOpen && (
+            <div className={styles.dropdownMenu} role="menu">
+              {EXPORT_OPTIONS.map(({ format, label }) => (
+                <button
+                  key={format}
+                  type="button"
+                  role="menuitem"
+                  className={styles.dropdownItem}
+                  disabled={exportDisabled}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onExport(format);
+                  }}
+                >
+                  <Download size={13} />
+                  {label}
+                </button>
+              ))}
+              {previewSql && (
+                <>
+                  <div className={styles.dropdownDivider} />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.dropdownItem}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onToggleSql();
+                    }}
+                  >
+                    <Code2 size={13} />
+                    {showSql ? "Скрыть SQL" : "Показать SQL"}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
 
         <button
           type="button"
-          className={`${styles.toggleBtn} ${
+          className={`${styles.iconBtn} ${
             isFullscreen ? styles.toggleBtnActive : ""
           }`}
           onClick={onToggleFullscreen}
-          title={isFullscreen ? "Свернуть" : "Открыть на весь экран"}
+          title={isFullscreen ? "Свернуть" : "На весь экран"}
+          aria-label={isFullscreen ? "Свернуть" : "На весь экран"}
         >
-          {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-          {isFullscreen ? "Свернуть" : "На весь экран"}
+          {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>
       </div>
     </div>
