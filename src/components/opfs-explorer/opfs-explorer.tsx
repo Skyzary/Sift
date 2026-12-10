@@ -152,9 +152,12 @@ export function OpfsExplorer() {
         for (const [file, folder] of Object.entries(nextMap)) {
           if (folder === folderName) delete nextMap[file];
         }
+        const nextColors = { ...(prev.folderColorMap ?? {}) };
+        delete nextColors[folderName];
         return {
           folders: prev.folders.filter((f) => f !== folderName),
           fileFolderMap: nextMap,
+          folderColorMap: nextColors,
         };
       });
       if (currentFolder === folderName) navigateTo(null);
@@ -179,9 +182,15 @@ export function OpfsExplorer() {
         for (const [file, folder] of Object.entries(nextMap)) {
           if (folder === oldName) nextMap[file] = nextName;
         }
+        const nextColors = { ...(prev.folderColorMap ?? {}) };
+        if (nextColors[oldName]) {
+          nextColors[nextName] = nextColors[oldName];
+          delete nextColors[oldName];
+        }
         return {
           folders: prev.folders.map((f) => (f === oldName ? nextName : f)),
           fileFolderMap: nextMap,
+          folderColorMap: nextColors,
         };
       });
       setHistory((prev) =>
@@ -189,6 +198,18 @@ export function OpfsExplorer() {
       );
     },
     [folderState.folders, updateFolderState],
+  );
+
+  const handleSetFolderColor = useCallback(
+    (folderName: string, color: string) => {
+      updateFolderState((prev) => {
+        const nextColors = { ...(prev.folderColorMap ?? {}) };
+        if (!color) delete nextColors[folderName];
+        else nextColors[folderName] = color;
+        return { ...prev, folderColorMap: nextColors };
+      });
+    },
+    [updateFolderState],
   );
 
   const handleMoveFile = useCallback(
@@ -668,6 +689,12 @@ export function OpfsExplorer() {
         <OpfsContextMenu
           menu={contextMenu}
           canPaste={clipboard !== null}
+          folderColor={
+            contextMenu.target.kind === "folder"
+              ? (folderState.folderColorMap?.[contextMenu.target.name] ?? "")
+              : ""
+          }
+          onSetFolderColor={handleSetFolderColor}
           onClose={() => setContextMenu(null)}
           onRename={(kind, name) => {
             if (kind === "folder") setRenamingFolder(name);

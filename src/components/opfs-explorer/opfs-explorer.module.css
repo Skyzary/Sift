@@ -680,6 +680,41 @@
   background: var(--color-border-subtle);
 }
 
+.contextColorRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.contextColorDot {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease;
+}
+
+.contextColorDot:hover {
+  transform: scale(1.16);
+}
+
+.contextColorDot:active {
+  transform: scale(0.92);
+}
+
+.contextColorDotDefault {
+  background: var(--color-bg-elevated);
+  border-color: var(--color-border-default);
+}
+
+.contextColorDotActive {
+  box-shadow: 0 0 0 2px var(--color-bg-surface), 0 0 0 4px var(--color-accent);
+}
+
 .modalBackdrop {
   position: fixed;
   inset: 0;
