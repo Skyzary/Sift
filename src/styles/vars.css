@@ -1,4 +1,6 @@
 :root {
+  color-scheme: light;
+
   /* Surfaces */
   --color-bg-canvas: #f4f8fc;
   --color-bg-surface: #ffffff;
@@ -14,14 +16,15 @@
   /* Text */
   --color-text-primary: #0f172a;
   --color-text-secondary: #1e293b;
-  --color-text-muted: #64748b;
-  --color-text-subtle: #94a3b8;
+  --color-text-muted: #475569;
+  --color-text-subtle: #5a697d;
 
   /* Brand / Accent */
-  --color-accent: #0ea5e9;
-  --color-accent-hover: #0284c7;
-  --color-accent-soft: #0284c7;
-  --color-accent-ring: rgba(14, 165, 233, 0.22);
+  --color-accent: #0369a1;
+  --color-accent-hover: #075985;
+  --color-accent-soft: #e0f2fe;
+  --color-accent-text: #0369a1;
+  --color-accent-ring: rgba(3, 105, 161, 0.4);
   --color-on-accent: #ffffff;
 
   /* Semantic */
@@ -30,11 +33,11 @@
   /* Typography */
   --font-sans:
     system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-size-2xs: 10px;
-  --font-size-xs: 12px;
-  --font-size-sm: 13px;
-  --font-size-md: 14px;
-  --font-size-lg: 15px;
+  --font-size-2xs: 0.6875rem;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-md: 0.875rem;
+  --font-size-lg: 0.9375rem;
 
   --font-weight-regular: 400;
   --font-weight-medium: 500;
@@ -62,9 +65,10 @@
   --border-width-thin: 1px;
   --border-width-thick: 2px;
   --shadow-node: 0 2px 8px rgba(15, 23, 42, 0.08);
+  /* Pair with --color-border-strong on :focus-visible for WCAG non-text contrast */
   --shadow-focus-accent: 0 0 0 3px var(--color-accent-ring);
 
-  /* Component Sizes */
+  /* Component Sizes (shared layout defaults; may be scoped to component modules later) */
   --preview-height: 280px;
   --preview-min-height: 160px;
   --node-min-width: 180px;
