@@ -66,9 +66,24 @@ export type PipelineProjectService = Pick<
 
 export type PipelineExportService = Pick<ExportService, "exportNode">;
 
+export interface PipelineNodeGroup {
+  id: string;
+  label: string;
+  nodeIds: string[];
+  color: string;
+}
+
+export interface NodeClipboard {
+  nodes: PipelineNode[];
+  edges: Edge[];
+  mode: "copy" | "cut";
+}
+
 export interface PipelineStore {
   nodes: PipelineNode[];
   edges: Edge[];
+  groups: PipelineNodeGroup[];
+  nodeClipboard: NodeClipboard | null;
   selectedNodeId: string | null;
 
   previewRows: Record<string, unknown>[];
@@ -115,6 +130,13 @@ export interface PipelineStore {
     columnName: string,
     value: unknown,
   ) => void;
+  copyNodes: (nodeIds: string[]) => void;
+  cutNodes: (nodeIds: string[]) => void;
+  pasteNodes: (position?: { x: number; y: number }) => void;
+  createGroup: (nodeIds: string[], label?: string) => void;
+  addNodeToGroup: (groupId: string, nodeId: string) => void;
+  setGroupColor: (groupId: string, color: string) => void;
+  removeGroup: (groupId: string) => void;
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -296,6 +318,8 @@ export const createPipelineStore = (
   return create<PipelineStore>((set, get) => ({
     nodes: [],
     edges: [],
+    groups: [],
+    nodeClipboard: null,
     selectedNodeId: null,
 
     previewRows: [],
@@ -1011,6 +1035,138 @@ export const createPipelineStore = (
         [columnName]: value,
       };
       set({ previewRows: nextRows });
+    },
+
+    copyNodes: (nodeIds) => {
+      const { nodes, edges } = get();
+      const idSet = new Set(nodeIds);
+      const picked = nodes.filter((n) => idSet.has(n.id));
+      if (picked.length === 0) return;
+      const internalEdges = edges.filter(
+        (e) => idSet.has(e.source) && idSet.has(e.target),
+      );
+      set({
+        nodeClipboard: {
+          nodes: picked.map((n) => structuredClone(n)),
+          edges: internalEdges.map((e) => structuredClone(e)),
+          mode: "copy",
+        },
+      });
+    },
+
+    cutNodes: (nodeIds) => {
+      const { nodes, edges } = get();
+      const idSet = new Set(nodeIds);
+      const picked = nodes.filter((n) => idSet.has(n.id));
+      if (picked.length === 0) return;
+      const internalEdges = edges.filter(
+        (e) => idSet.has(e.source) && idSet.has(e.target),
+      );
+      set({
+        nodeClipboard: {
+          nodes: picked.map((n) => structuredClone(n)),
+          edges: internalEdges.map((e) => structuredClone(e)),
+          mode: "cut",
+        },
+      });
+    },
+
+    pasteNodes: (position) => {
+      const { nodeClipboard, nodes, edges } = get();
+      if (!nodeClipboard || nodeClipboard.nodes.length === 0) return;
+
+      const minX = Math.min(...nodeClipboard.nodes.map((n) => n.position.x));
+      const minY = Math.min(...nodeClipboard.nodes.map((n) => n.position.y));
+      const offsetX = position ? position.x - minX : 48;
+      const offsetY = position ? position.y - minY : 48;
+
+      if (nodeClipboard.mode === "cut") {
+        const cutIds = new Set(nodeClipboard.nodes.map((n) => n.id));
+        const nextNodes = nodes.map((n) =>
+          cutIds.has(n.id)
+            ? {
+                ...n,
+                position: {
+                  x: n.position.x + offsetX,
+                  y: n.position.y + offsetY,
+                },
+              }
+            : n,
+        );
+        set({ nodes: nextNodes, nodeClipboard: null });
+        return;
+      }
+
+      const ts = Date.now();
+      const idMap = new Map<string, string>();
+      const clonedNodes: PipelineNode[] = nodeClipboard.nodes.map((n, idx) => {
+        const newId = `${n.data.kind}-${ts}-${idx}`;
+        idMap.set(n.id, newId);
+        return {
+          ...structuredClone(n),
+          id: newId,
+          selected: idx === 0,
+          position: {
+            x: n.position.x + offsetX,
+            y: n.position.y + offsetY,
+          },
+          data: {
+            ...structuredClone(n.data),
+            label: `${n.data.label} (копия)`,
+          },
+        };
+      });
+
+      const clonedEdges: Edge[] = nodeClipboard.edges.map((e, idx) => ({
+        ...structuredClone(e),
+        id: `edge-${ts}-${idx}`,
+        source: idMap.get(e.source) ?? e.source,
+        target: idMap.get(e.target) ?? e.target,
+      }));
+
+      set({
+        nodes: [...nodes.map((n) => ({ ...n, selected: false })), ...clonedNodes],
+        edges: [...edges, ...clonedEdges],
+        selectedNodeId: clonedNodes[0]?.id ?? null,
+      });
+    },
+
+    createGroup: (nodeIds, label) => {
+      const uniqueIds = Array.from(new Set(nodeIds));
+      if (uniqueIds.length === 0) return;
+      const { groups } = get();
+      const id = `group-${Date.now()}`;
+      const groupLabel = label?.trim() || `Группа ${groups.length + 1}`;
+      set({
+        groups: [
+          ...groups,
+          { id, label: groupLabel, nodeIds: uniqueIds, color: "#38bdf8" },
+        ],
+      });
+    },
+
+    setGroupColor: (groupId, color) => {
+      set((state) => ({
+        groups: state.groups.map((g) =>
+          g.id === groupId ? { ...g, color } : g,
+        ),
+      }));
+    },
+
+    addNodeToGroup: (groupId, nodeId) => {
+      set((state) => ({
+        groups: state.groups.map((g) =>
+          g.id === groupId && !g.nodeIds.includes(nodeId)
+            ? { ...g, nodeIds: [...g.nodeIds, nodeId] }
+            : g,
+        ),
+      }));
+    },
+
+    removeGroup: (groupId) => {
+      set((state) => ({
+        groups: state.groups.filter((g) => g.id !== groupId),
+      }));
     },
   }));
 };
