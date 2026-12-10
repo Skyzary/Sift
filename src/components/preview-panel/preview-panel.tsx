@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartView } from "@/components/chart-view/chart-view";
 import type { ExportFormat } from "@/services/export-service";
 import { getNodeDefinition } from "@/store/node-meta";
 import { usePipelineStore } from "@/store/use-pipeline-store";
+import {
+  filterTableRows,
+  splitHighlightSegments,
+} from "@/utils/table-search";
+import {
+  sortTableRows,
+  toggleColumnSort,
+  type TableSortRule,
+} from "@/utils/table-sort";
 import styles from "./preview-panel.module.css";
 
 const ROW_HEIGHT = 30;
@@ -31,6 +40,14 @@ function formatCellValue(value: unknown): { text: string; isNull: boolean } {
 export function PreviewPanel() {
   const [showSql, setShowSql] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "chart">("table");
+  const [sortState, setSortState] = useState<{
+    key: string;
+    rules: TableSortRule[];
+  }>({ key: "", rules: [] });
+  const [searchState, setSearchState] = useState<{
+    key: string;
+    query: string;
+  }>({ key: "", query: "" });
 
   const selectedNodeId = usePipelineStore((s) => s.selectedNodeId);
   const selectedNodeData = usePipelineStore((s) =>
@@ -88,6 +105,44 @@ export function PreviewPanel() {
     }
   }, [selectedNodeId]);
 
+  const sortKey = `${selectedNodeId ?? ""}:${previewOutput ?? ""}`;
+  const sortRules = useMemo(
+    () => (sortState.key === sortKey ? sortState.rules : []),
+    [sortState, sortKey],
+  );
+  const searchQuery = searchState.key === sortKey ? searchState.query : "";
+  const columnNames = useMemo(
+    () => previewSchema.map((c) => c.column_name),
+    [previewSchema],
+  );
+
+  const filteredRows = useMemo(
+    () => filterTableRows(previewRows, columnNames, searchQuery),
+    [previewRows, columnNames, searchQuery],
+  );
+
+  const sortedRows = useMemo(
+    () => sortTableRows(filteredRows, sortRules),
+    [filteredRows, sortRules],
+  );
+
+  const handleSortClick = useCallback(
+    (column: string, multi: boolean) => {
+      setSortState((prev) => {
+        const currentRules = prev.key === sortKey ? prev.rules : [];
+        return {
+          key: sortKey,
+          rules: toggleColumnSort(currentRules, column, multi),
+        };
+      });
+    },
+    [sortKey],
+  );
+
+  const handleClearSort = useCallback(() => {
+    setSortState({ key: sortKey, rules: [] });
+  }, [sortKey]);
+
   if (!selectedNodeId || !selectedNodeData) {
     return (
       <div className={styles.panel}>
@@ -105,7 +160,7 @@ export function PreviewPanel() {
   const def = getNodeDefinition(selectedNodeData.kind);
   const hasMultipleOutputs = def.outputs.length > 1;
 
-  const totalRows = previewRows.length;
+  const totalRows = sortedRows.length;
   const startIndex = Math.max(
     0,
     Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS,
@@ -116,7 +171,7 @@ export function PreviewPanel() {
 
   const topSpacerHeight = startIndex * ROW_HEIGHT;
   const bottomSpacerHeight = Math.max(0, (totalRows - endIndex) * ROW_HEIGHT);
-  const visibleRows = previewRows.slice(startIndex, endIndex);
+  const visibleRows = sortedRows.slice(startIndex, endIndex);
 
   return (
     <div className={styles.panel}>
@@ -125,7 +180,11 @@ export function PreviewPanel() {
           <span className={styles.toolbarTitle}>{selectedNodeData.label}</span>
           {!error && (
             <span className={styles.rowCount}>
-              {isLoadingPreview ? "Загрузка..." : `Строк: ${totalRows}`}
+              {isLoadingPreview
+                ? "Загрузка..."
+                : searchQuery.trim()
+                  ? `Строк: ${totalRows} / ${previewRows.length}`
+                  : `Строк: ${totalRows}`}
             </span>
           )}
         </div>
@@ -150,6 +209,43 @@ export function PreviewPanel() {
                 );
               })}
             </div>
+          )}
+
+          {viewMode === "table" && (
+            <div className={styles.searchBox}>
+              <input
+                type="text"
+                className={styles.searchInput}
+                value={searchQuery}
+                onChange={(e) =>
+                  setSearchState({ key: sortKey, query: e.target.value })
+                }
+                placeholder="Поиск по таблице..."
+                aria-label="Поиск по таблице"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className={styles.searchClear}
+                  onClick={() => setSearchState({ key: sortKey, query: "" })}
+                  aria-label="Очистить поиск"
+                  title="Очистить поиск"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+
+          {viewMode === "table" && sortRules.length > 0 && (
+            <button
+              type="button"
+              className={styles.toggleBtn}
+              onClick={handleClearSort}
+              title="Сбросить сортировку таблицы"
+            >
+              Сбросить сортировку ({sortRules.length})
+            </button>
           )}
 
           <div className={styles.outputSwitch}>
@@ -228,15 +324,45 @@ export function PreviewPanel() {
           <table className={styles.table}>
             <thead>
               <tr>
-                {previewSchema.map((col, colIndex) => (
-                  <th
-                    key={`${col.column_name}-${colIndex}`}
-                    className={styles.th}
-                  >
-                    <div className={styles.colName}>{col.column_name}</div>
-                    <div className={styles.colType}>{col.column_type}</div>
-                  </th>
-                ))}
+                {previewSchema.map((col, colIndex) => {
+                  const ruleIndex = sortRules.findIndex(
+                    (r) => r.column === col.column_name,
+                  );
+                  const activeRule =
+                    ruleIndex >= 0 ? sortRules[ruleIndex] : null;
+                  const sortArrow = activeRule
+                    ? activeRule.direction === "asc"
+                      ? "↑"
+                      : "↓"
+                    : "⇅";
+                  return (
+                    <th
+                      key={`${col.column_name}-${colIndex}`}
+                      className={`${styles.th} ${styles.thSortable} ${
+                        activeRule ? styles.thSorted : ""
+                      }`}
+                      onClick={(e) =>
+                        handleSortClick(col.column_name, e.shiftKey)
+                      }
+                      title="Клик — сортировка, Shift+клик — добавить уровень сортировки"
+                    >
+                      <div className={styles.thHeader}>
+                        <span className={styles.colName}>{col.column_name}</span>
+                        <span
+                          className={`${styles.sortIndicator} ${
+                            activeRule ? styles.sortIndicatorActive : ""
+                          }`}
+                        >
+                          {sortArrow}
+                          {activeRule && sortRules.length > 1
+                            ? ruleIndex + 1
+                            : ""}
+                        </span>
+                      </div>
+                      <div className={styles.colType}>{col.column_type}</div>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
@@ -246,7 +372,9 @@ export function PreviewPanel() {
                     colSpan={previewSchema.length}
                     className={styles.emptyRow}
                   >
-                    Набор данных не содержит строк
+                    {searchQuery.trim()
+                      ? `Ничего не найдено по запросу «${searchQuery.trim()}»`
+                      : "Набор данных не содержит строк"}
                   </td>
                 </tr>
               ) : (
@@ -281,7 +409,20 @@ export function PreviewPanel() {
                               className={`${styles.td} ${formatted.isNull ? styles.nullValue : ""}`}
                               title={formatted.text}
                             >
-                              {formatted.text}
+                              {!formatted.isNull && searchQuery.trim()
+                                ? splitHighlightSegments(
+                                    formatted.text,
+                                    searchQuery,
+                                  ).map((seg, i) =>
+                                    seg.match ? (
+                                      <mark key={i} className={styles.highlight}>
+                                        {seg.text}
+                                      </mark>
+                                    ) : (
+                                      <span key={i}>{seg.text}</span>
+                                    ),
+                                  )
+                                : formatted.text}
                             </td>
                           );
                         })}
