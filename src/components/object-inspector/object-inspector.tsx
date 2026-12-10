@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   ObjectInstance,
   ObjectTypeMeta,
@@ -11,8 +11,11 @@ interface InspectorBodyProps {
   selectedObject: ObjectInstance;
   objectTypes: ObjectTypeMeta[];
   loading: boolean;
+  graphNodeIds: Set<string>;
   searchAroundPreview: SearchAroundGroup[];
   searchAroundLoading: boolean;
+  searchAroundSearched: boolean;
+  searchAroundError: string | null;
   previewSearchAround: (
     typeName: string,
     primaryKey: string,
@@ -44,8 +47,11 @@ function ObjectInspectorBody({
   selectedObject,
   objectTypes,
   loading,
+  graphNodeIds,
   searchAroundPreview,
   searchAroundLoading,
+  searchAroundSearched,
+  searchAroundError,
   previewSearchAround,
   addNeighboursToGraph,
   editProperty,
@@ -56,7 +62,6 @@ function ObjectInspectorBody({
   );
   const [aroundQuery, setAroundQuery] = useState("");
   const [aroundLimit, setAroundLimit] = useState(10);
-  const [searchedOnce, setSearchedOnce] = useState(false);
 
   const [linkName, setLinkName] = useState("manual_link");
   const [targetType, setTargetType] = useState("");
@@ -73,7 +78,6 @@ function ObjectInspectorBody({
   const effectiveTargetType = targetType || objectTypes[0]?.name || "";
 
   const runSearchAround = () => {
-    setSearchedOnce(true);
     void previewSearchAround(
       selectedObject.typeName,
       selectedObject.primaryKey,
@@ -95,6 +99,7 @@ function ObjectInspectorBody({
           <div className={styles.propRow}>
             <input
               className={styles.input}
+              aria-label="Фильтр связей"
               placeholder="Фильтр (город, имя, ключ)..."
               value={aroundQuery}
               onChange={(e) => setAroundQuery(e.target.value)}
@@ -126,14 +131,27 @@ function ObjectInspectorBody({
             {searchAroundLoading ? "Поиск..." : "Найти связи"}
           </button>
 
-          {searchedOnce && !searchAroundLoading && searchAroundPreview.length === 0 && (
-            <div className={styles.hint}>Подходящих связей не найдено</div>
+          {searchAroundError && !searchAroundLoading && (
+            <div className={styles.errorHint}>{searchAroundError}</div>
           )}
 
+          {searchAroundSearched &&
+            !searchAroundLoading &&
+            !searchAroundError &&
+            searchAroundPreview.length === 0 && (
+              <div className={styles.hint}>Подходящих связей не найдено</div>
+            )}
+
           {searchAroundPreview.map((group) => (
-            <div key={`${group.linkName}:${group.typeName}`} className={styles.propCard}>
+            <div
+              key={`${group.linkName}:${group.typeName}`}
+              className={styles.propCard}
+            >
               <div className={styles.groupHeader}>
-                <span>
+                <span
+                  className={styles.groupHeaderTitle}
+                  title={`${group.linkName} → ${group.typeName}`}
+                >
                   {group.linkName} → {group.typeName} ({group.objects.length}/
                   {group.totalCount})
                 </span>
@@ -154,30 +172,40 @@ function ObjectInspectorBody({
               </div>
 
               <div className={styles.matchList}>
-                {group.objects.map((obj) => (
-                  <div
-                    key={`${obj.typeName}:${obj.primaryKey}`}
-                    className={styles.matchRow}
-                  >
-                    <span className={styles.matchTitle} title={obj.primaryKey}>
-                      {obj.title}
-                    </span>
-                    <button
-                      type="button"
-                      className={styles.secondaryBtn}
-                      onClick={() =>
-                        addNeighboursToGraph(
-                          selectedObject.typeName,
-                          selectedObject.primaryKey,
-                          group.linkName,
-                          [obj],
-                        )
-                      }
+                {group.objects.map((obj) => {
+                  const isOnGraph = graphNodeIds.has(
+                    `${obj.typeName}:${obj.primaryKey}`,
+                  );
+                  const btnLabel = isOnGraph
+                    ? `${obj.title} уже на графе`
+                    : `Добавить ${obj.title} на граф`;
+                  return (
+                    <div
+                      key={`${obj.typeName}:${obj.primaryKey}`}
+                      className={styles.matchRow}
                     >
-                      +
-                    </button>
-                  </div>
-                ))}
+                      <span className={styles.matchTitle} title={obj.primaryKey}>
+                        {obj.title}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        aria-label={btnLabel}
+                        title={btnLabel}
+                        onClick={() =>
+                          addNeighboursToGraph(
+                            selectedObject.typeName,
+                            selectedObject.primaryKey,
+                            group.linkName,
+                            [obj],
+                          )
+                        }
+                      >
+                        {isOnGraph ? "✓" : "+"}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -286,12 +314,20 @@ export function ObjectInspector() {
   const selectedObject = useOntologyStore((s) => s.selectedObject);
   const objectTypes = useOntologyStore((s) => s.objectTypes);
   const loading = useOntologyStore((s) => s.loading);
+  const nodes = useOntologyStore((s) => s.nodes);
   const searchAroundPreview = useOntologyStore((s) => s.searchAroundPreview);
   const searchAroundLoading = useOntologyStore((s) => s.searchAroundLoading);
+  const searchAroundSearched = useOntologyStore((s) => s.searchAroundSearched);
+  const searchAroundError = useOntologyStore((s) => s.searchAroundError);
   const previewSearchAround = useOntologyStore((s) => s.previewSearchAround);
   const addNeighboursToGraph = useOntologyStore((s) => s.addNeighboursToGraph);
   const editProperty = useOntologyStore((s) => s.editProperty);
   const createLink = useOntologyStore((s) => s.createLink);
+
+  const graphNodeIds = useMemo(
+    () => new Set(nodes.map((n) => n.id)),
+    [nodes],
+  );
 
   if (!selectedObject) {
     return (
@@ -309,8 +345,11 @@ export function ObjectInspector() {
       selectedObject={selectedObject}
       objectTypes={objectTypes}
       loading={loading}
+      graphNodeIds={graphNodeIds}
       searchAroundPreview={searchAroundPreview}
       searchAroundLoading={searchAroundLoading}
+      searchAroundSearched={searchAroundSearched}
+      searchAroundError={searchAroundError}
       previewSearchAround={previewSearchAround}
       addNeighboursToGraph={addNeighboursToGraph}
       editProperty={editProperty}

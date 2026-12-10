@@ -440,7 +440,7 @@ export class OntologyService {
   ): Promise<string[]> {
     const view = escapeIdentifier(viewName);
     const rows = await this.duckDB.query<Record<string, unknown>>(
-      `SELECT CAST(${escapeIdentifier(selectCol)} AS VARCHAR) AS k FROM ${view} WHERE CAST(${escapeIdentifier(matchCol)} AS VARCHAR) = ${escapeSqlString(primaryKey)} LIMIT 50`,
+      `SELECT DISTINCT CAST(${escapeIdentifier(selectCol)} AS VARCHAR) AS k FROM ${view} WHERE CAST(${escapeIdentifier(matchCol)} AS VARCHAR) = ${escapeSqlString(primaryKey)}`,
     );
     return rows.map((r) => String(r.k ?? "")).filter(Boolean);
   }
@@ -460,9 +460,27 @@ export class OntologyService {
       return [];
     }
 
-    const limit = Math.max(1, Math.floor(options?.limit ?? 50));
-    const fetchLimit = Math.max(limit * 5, 200);
+    const MAX_SEARCH_AROUND_LIMIT = 500;
+    const rawLimit = options?.limit ?? 50;
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(MAX_SEARCH_AROUND_LIMIT, Math.max(1, Math.floor(rawLimit)))
+      : 50;
     const normalizedQuery = (options?.query ?? "").trim().toLowerCase();
+
+    const overridesCache = new Map<
+      string,
+      Map<string, Record<string, string>>
+    >();
+    const getCachedOverrides = async (
+      targetType: string,
+    ): Promise<Map<string, Record<string, string>>> => {
+      let cached = overridesCache.get(targetType);
+      if (!cached) {
+        cached = await this.getOverridesMap(targetType);
+        overridesCache.set(targetType, cached);
+      }
+      return cached;
+    };
 
     const filterAndSlice = (
       rawObjects: ObjectInstance[],
@@ -491,7 +509,12 @@ export class OntologyService {
       if (!fkVal) {
         continue;
       }
-      const raw = await this.fetchByPks(link.targetObjectType, [fkVal]);
+      const overridesMap = await getCachedOverrides(link.targetObjectType);
+      const raw = await this.fetchByPks(
+        link.targetObjectType,
+        [fkVal],
+        overridesMap,
+      );
       const { totalCount, objects } = filterAndSlice(raw);
       if (objects.length > 0) {
         groups.push({
@@ -512,7 +535,7 @@ export class OntologyService {
         continue;
       }
 
-      const overridesMap = await this.getOverridesMap(otherMeta.name);
+      const overridesMap = await getCachedOverrides(otherMeta.name);
       const view = escapeIdentifier(otherMeta.viewName);
       const pkCol = escapeIdentifier(otherMeta.primaryKey);
 
@@ -530,27 +553,24 @@ export class OntologyService {
             overriddenExcludePks.push(pk);
           }
         }
+
         const overrideObjects =
           overriddenMatchPks.length > 0
             ? await this.fetchByPks(
                 otherMeta.name,
-                overriddenMatchPks.slice(0, fetchLimit),
+                overriddenMatchPks,
                 overridesMap,
               )
             : [];
 
-        const remaining = fetchLimit - overrideObjects.length;
-        let sqlObjects: ObjectInstance[] = [];
-        if (remaining > 0) {
-          const excludeClause =
-            overriddenExcludePks.length > 0
-              ? ` AND CAST(${pkCol} AS VARCHAR) NOT IN (${overriddenExcludePks.map(escapeSqlString).join(", ")})`
-              : "";
-          const rows = await this.duckDB.query<Record<string, unknown>>(
-            `SELECT * FROM ${view} WHERE CAST(${fkCol} AS VARCHAR) = ${escapeSqlString(primaryKey)}${excludeClause} LIMIT ${remaining}`,
-          );
-          sqlObjects = this.hydrateRows(otherMeta, rows, overridesMap);
-        }
+        const excludeClause =
+          overriddenExcludePks.length > 0
+            ? ` AND CAST(${pkCol} AS VARCHAR) NOT IN (${overriddenExcludePks.map(escapeSqlString).join(", ")})`
+            : "";
+        const rows = await this.duckDB.query<Record<string, unknown>>(
+          `SELECT * FROM ${view} WHERE CAST(${fkCol} AS VARCHAR) = ${escapeSqlString(primaryKey)}${excludeClause}`,
+        );
+        const sqlObjects = this.hydrateRows(otherMeta, rows, overridesMap);
 
         const raw = [...overrideObjects, ...sqlObjects];
         const { totalCount, objects } = filterAndSlice(raw);
@@ -580,17 +600,20 @@ export class OntologyService {
             lt.sourceKey,
             lt.targetKey,
             primaryKey,
-            fetchLimit,
           ),
           this.queryLinkTypePks(
             lt.viewName,
             lt.targetKey,
             lt.sourceKey,
             primaryKey,
-            fetchLimit,
           ),
         ]);
-        const raw = await this.fetchByPks(typeName, [...outPks, ...inPks]);
+        const overridesMap = await getCachedOverrides(typeName);
+        const raw = await this.fetchByPks(
+          typeName,
+          [...outPks, ...inPks],
+          overridesMap,
+        );
         const { totalCount, objects } = filterAndSlice(raw);
         if (objects.length > 0) {
           groups.push({ linkName: lt.name, typeName, totalCount, objects });
@@ -604,9 +627,13 @@ export class OntologyService {
           lt.sourceKey,
           lt.targetKey,
           primaryKey,
-          fetchLimit,
         );
-        const raw = await this.fetchByPks(lt.targetObjectType, pks);
+        const overridesMap = await getCachedOverrides(lt.targetObjectType);
+        const raw = await this.fetchByPks(
+          lt.targetObjectType,
+          pks,
+          overridesMap,
+        );
         const { totalCount, objects } = filterAndSlice(raw);
         if (objects.length > 0) {
           groups.push({
@@ -622,9 +649,13 @@ export class OntologyService {
           lt.targetKey,
           lt.sourceKey,
           primaryKey,
-          fetchLimit,
         );
-        const raw = await this.fetchByPks(lt.sourceObjectType, pks);
+        const overridesMap = await getCachedOverrides(lt.sourceObjectType);
+        const raw = await this.fetchByPks(
+          lt.sourceObjectType,
+          pks,
+          overridesMap,
+        );
         const { totalCount, objects } = filterAndSlice(raw);
         if (objects.length > 0) {
           groups.push({
@@ -662,7 +693,12 @@ export class OntologyService {
     }
 
     for (const batch of manualBatches.values()) {
-      const raw = await this.fetchByPks(batch.targetType, batch.pks);
+      const overridesMap = await getCachedOverrides(batch.targetType);
+      const raw = await this.fetchByPks(
+        batch.targetType,
+        batch.pks,
+        overridesMap,
+      );
       const { totalCount, objects } = filterAndSlice(raw);
       if (objects.length > 0) {
         groups.push({

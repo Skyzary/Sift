@@ -34,6 +34,85 @@ const ONTOLOGY_LAYOUT_OPTIONS: LayoutOptions = {
 
 let searchRequestId = 0;
 let ontologyRequestId = 0;
+let searchAroundRequestId = 0;
+
+function mergeNeighboursIntoGraph(
+  nodes: OntologyFlowNode[],
+  edges: Edge[],
+  centerId: string,
+  items: { linkName: string; instance: ObjectInstance }[],
+): {
+  nodes: OntologyFlowNode[];
+  edges: Edge[];
+  topologyChanged: boolean;
+  dataChanged: boolean;
+} {
+  const nodeMap = new Map<string, OntologyFlowNode>();
+  for (const n of nodes) {
+    nodeMap.set(n.id, n);
+  }
+
+  if (!nodeMap.has(centerId)) {
+    return { nodes, edges, topologyChanged: false, dataChanged: false };
+  }
+
+  let nextEdges = [...edges];
+  const existingEdgeIds = new Set(nextEdges.map((e) => e.id));
+  let topologyChanged = false;
+  let dataChanged = false;
+
+  for (const item of items) {
+    const nid = instanceNodeId(
+      item.instance.typeName,
+      item.instance.primaryKey,
+    );
+    const existingNode = nodeMap.get(nid);
+    if (!existingNode) {
+      nodeMap.set(nid, {
+        id: nid,
+        type: "objectInstance",
+        position: { x: 0, y: 0 },
+        data: { instance: item.instance },
+      });
+      topologyChanged = true;
+    } else if (existingNode.data.instance !== item.instance) {
+      nodeMap.set(nid, {
+        ...existingNode,
+        data: { instance: item.instance },
+      });
+      dataChanged = true;
+    }
+
+    const edgeId = `${centerId}->${nid}:${item.linkName}`;
+    if (!existingEdgeIds.has(edgeId)) {
+      existingEdgeIds.add(edgeId);
+      nextEdges = addEdge(
+        {
+          id: edgeId,
+          source: centerId,
+          target: nid,
+          label: item.linkName,
+        },
+        nextEdges,
+      );
+      topologyChanged = true;
+    }
+  }
+
+  if (!topologyChanged && !dataChanged) {
+    return { nodes, edges, topologyChanged: false, dataChanged: false };
+  }
+
+  const nextNodes = Array.from(nodeMap.values());
+  return {
+    nodes: topologyChanged
+      ? computeLayeredLayout(nextNodes, nextEdges, ONTOLOGY_LAYOUT_OPTIONS)
+      : nextNodes,
+    edges: nextEdges,
+    topologyChanged,
+    dataChanged,
+  };
+}
 
 interface OntologyStore {
   objectTypes: ObjectTypeMeta[];
@@ -43,6 +122,8 @@ interface OntologyStore {
   selectedObject: ObjectInstance | null;
   searchAroundPreview: SearchAroundGroup[];
   searchAroundLoading: boolean;
+  searchAroundSearched: boolean;
+  searchAroundError: string | null;
   auditLog: AuditLogEntry[];
   layoutVersion: number;
   loading: boolean;
@@ -94,6 +175,8 @@ const EMPTY_ONTOLOGY_STATE = {
   selectedObject: null as ObjectInstance | null,
   searchAroundPreview: [] as SearchAroundGroup[],
   searchAroundLoading: false,
+  searchAroundSearched: false,
+  searchAroundError: null as string | null,
   auditLog: [] as AuditLogEntry[],
   layoutVersion: 0,
   loading: false,
@@ -114,6 +197,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   reset: async () => {
     ontologyRequestId += 1;
     searchRequestId += 1;
+    searchAroundRequestId += 1;
     set({ ...EMPTY_ONTOLOGY_STATE });
     await getOntologyService().reset();
   },
@@ -121,6 +205,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   loadOntology: async () => {
     const reqId = ++ontologyRequestId;
     searchRequestId += 1;
+    searchAroundRequestId += 1;
     set({
       loading: true,
       error: null,
@@ -128,6 +213,10 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       edges: [],
       selectedObject: null,
       searchResults: [],
+      searchAroundPreview: [],
+      searchAroundLoading: false,
+      searchAroundSearched: false,
+      searchAroundError: null,
     });
     try {
       const { nodes, edges } = usePipelineStore.getState();
@@ -198,8 +287,16 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
   },
 
   focusObject: async (instance) => {
+    searchAroundRequestId += 1;
     const id = instanceNodeId(instance.typeName, instance.primaryKey);
     const existing = get().nodes.find((n) => n.id === id);
+
+    const resetPreview = {
+      searchAroundPreview: [] as SearchAroundGroup[],
+      searchAroundLoading: false,
+      searchAroundSearched: false,
+      searchAroundError: null as string | null,
+    };
 
     if (!existing) {
       const nextNode: OntologyFlowNode = {
@@ -211,7 +308,7 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       set({
         nodes: [...get().nodes, nextNode],
         selectedObject: instance,
-        searchAroundPreview: [],
+        ...resetPreview,
       });
     } else {
       set({
@@ -219,67 +316,77 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
           n.id === id ? { ...n, data: { instance } } : n,
         ),
         selectedObject: instance,
-        searchAroundPreview: [],
+        ...resetPreview,
       });
     }
   },
 
   previewSearchAround: async (typeName, primaryKey, query = "", limit = 10) => {
-    set({ searchAroundLoading: true, error: null });
+    const reqId = ++searchAroundRequestId;
+    set({
+      searchAroundLoading: true,
+      searchAroundError: null,
+      searchAroundSearched: false,
+      error: null,
+    });
     try {
-      const groups = await getOntologyService().searchAround(typeName, primaryKey, {
-        query,
-        limit,
-      });
-      set({ searchAroundPreview: groups, searchAroundLoading: false });
-    } catch (error) {
+      const groups = await getOntologyService().searchAround(
+        typeName,
+        primaryKey,
+        { query, limit },
+      );
+      if (reqId !== searchAroundRequestId) {
+        return;
+      }
+      const current = get().selectedObject;
+      if (
+        !current ||
+        current.typeName !== typeName ||
+        current.primaryKey !== primaryKey
+      ) {
+        return;
+      }
       set({
+        searchAroundPreview: groups,
         searchAroundLoading: false,
-        error: error instanceof Error ? error.message : String(error),
+        searchAroundSearched: true,
+        searchAroundError: null,
+      });
+    } catch (error) {
+      if (reqId !== searchAroundRequestId) {
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      set({
+        searchAroundPreview: [],
+        searchAroundLoading: false,
+        searchAroundSearched: false,
+        searchAroundError: message,
+        error: message,
       });
     }
   },
 
   addNeighboursToGraph: (centerType, centerPk, linkName, objects) => {
-    const centerId = instanceNodeId(centerType, centerPk);
-    let nextNodes = [...get().nodes];
-    let nextEdges = [...get().edges];
-
-    for (const obj of objects) {
-      const nid = instanceNodeId(obj.typeName, obj.primaryKey);
-      if (!nextNodes.some((n) => n.id === nid)) {
-        nextNodes.push({
-          id: nid,
-          type: "objectInstance",
-          position: { x: 0, y: 0 },
-          data: { instance: obj },
-        });
-      } else {
-        nextNodes = nextNodes.map((n) =>
-          n.id === nid ? { ...n, data: { instance: obj } } : n,
-        );
-      }
-
-      const edgeId = `${centerId}->${nid}:${linkName}`;
-      if (!nextEdges.some((e) => e.id === edgeId)) {
-        nextEdges = addEdge(
-          {
-            id: edgeId,
-            source: centerId,
-            target: nid,
-            label: linkName,
-          },
-          nextEdges,
-        );
-      }
+    if (objects.length === 0) {
+      return;
     }
-
+    const centerId = instanceNodeId(centerType, centerPk);
+    const merged = mergeNeighboursIntoGraph(
+      get().nodes,
+      get().edges,
+      centerId,
+      objects.map((instance) => ({ linkName, instance })),
+    );
+    if (!merged.topologyChanged && !merged.dataChanged) {
+      return;
+    }
     set({
-      nodes: computeLayeredLayout(nextNodes, nextEdges, {
-        horizontalGap: 320,
-        verticalGap: 110,
-      }),
-      edges: nextEdges,
+      nodes: merged.nodes,
+      edges: merged.edges,
+      ...(merged.topologyChanged
+        ? { layoutVersion: get().layoutVersion + 1 }
+        : {}),
     });
   },
 
@@ -293,26 +400,25 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         return;
       }
       const centerId = instanceNodeId(typeName, primaryKey);
+      let baseNodes = get().nodes;
+      let centerAdded = false;
 
-      const nodeMap = new Map<string, OntologyFlowNode>();
-      for (const n of get().nodes) {
-        nodeMap.set(n.id, n);
-      }
-
-      let centerNode = nodeMap.get(centerId);
-      if (!centerNode) {
+      if (!baseNodes.some((n) => n.id === centerId)) {
         const inst = await ontologyService.getObject(typeName, primaryKey);
         if (reqId !== ontologyRequestId) {
           return;
         }
         if (inst) {
-          centerNode = {
-            id: centerId,
-            type: "objectInstance",
-            position: { x: 320, y: 220 },
-            data: { instance: inst },
-          };
-          nodeMap.set(centerId, centerNode);
+          baseNodes = [
+            ...baseNodes,
+            {
+              id: centerId,
+              type: "objectInstance",
+              position: { x: 320, y: 220 },
+              data: { instance: inst },
+            },
+          ];
+          centerAdded = true;
         }
       }
 
@@ -324,52 +430,19 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
         }
       }
 
-      let nextEdges = [...get().edges];
-      const existingEdgeIds = new Set(nextEdges.map((e) => e.id));
-
-      for (const item of flatNeighbours) {
-        const nid = instanceNodeId(
-          item.instance.typeName,
-          item.instance.primaryKey,
-        );
-        const existingNode = nodeMap.get(nid);
-        if (!existingNode) {
-          nodeMap.set(nid, {
-            id: nid,
-            type: "objectInstance",
-            position: { x: 0, y: 0 },
-            data: { instance: item.instance },
-          });
-        } else {
-          nodeMap.set(nid, {
-            ...existingNode,
-            data: { instance: item.instance },
-          });
-        }
-
-        const edgeId = `${centerId}->${nid}:${item.linkName}`;
-        if (!existingEdgeIds.has(edgeId)) {
-          existingEdgeIds.add(edgeId);
-          nextEdges = addEdge(
-            {
-              id: edgeId,
-              source: centerId,
-              target: nid,
-              label: item.linkName,
-            },
-            nextEdges,
-          );
-        }
-      }
+      const merged = mergeNeighboursIntoGraph(
+        baseNodes,
+        get().edges,
+        centerId,
+        flatNeighbours,
+      );
 
       set({
-        nodes: computeLayeredLayout(
-          Array.from(nodeMap.values()),
-          nextEdges,
-          ONTOLOGY_LAYOUT_OPTIONS,
-        ),
-        edges: nextEdges,
-        layoutVersion: get().layoutVersion + 1,
+        nodes: merged.nodes,
+        edges: merged.edges,
+        ...(merged.topologyChanged || centerAdded
+          ? { layoutVersion: get().layoutVersion + 1 }
+          : {}),
         loading: false,
       });
     } catch (error) {
@@ -427,7 +500,14 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       const actionService = getActionService();
       await actionService.createLink(input);
       const auditLog = await actionService.getAuditLog();
-      set({ auditLog });
+      searchAroundRequestId += 1;
+      set({
+        auditLog,
+        searchAroundPreview: [],
+        searchAroundLoading: false,
+        searchAroundSearched: false,
+        searchAroundError: null,
+      });
       await get().expandObject(input.sourceType, input.sourcePk);
       return true;
     } catch (error) {
@@ -461,7 +541,6 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
     }
   },
   autoLayout: () => {
-<<<<<<< HEAD
     const { nodes, edges, layoutVersion } = get();
     if (nodes.length === 0) {
       return;
@@ -476,25 +555,6 @@ export const useOntologyStore = create<OntologyStore>((set, get) => ({
       return;
     }
     set({ nodes: nextNodes, layoutVersion: layoutVersion + 1 });
-=======
-    const { nodes, edges } = get();
-    set({ nodes: computeLayeredLayout(nodes, edges) });
-  },
-
-  reset: () => {
-    set({
-      objectTypes: [],
-      searchResults: [],
-      nodes: [],
-      edges: [],
-      selectedObject: null,
-      searchAroundPreview: [],
-      searchAroundLoading: false,
-      auditLog: [],
-      loading: false,
-      error: null,
-    });
->>>>>>> 81f5c02 (feat(ontology): add smart filtering, limit, and selective adding to Search Around)
   },
 }));
 

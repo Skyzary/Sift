@@ -136,6 +136,18 @@
   color: var(--color-text-primary);
 }
 
+.groupHeaderTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.groupHeader button,
+.matchRow button {
+  flex-shrink: 0;
+}
+
 .matchList {
   display: flex;
   flex-direction: column;
@@ -167,4 +179,9 @@
 .hint {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+}
+
+.errorHint {
+  font-size: var(--font-size-xs);
+  color: var(--color-danger, #ef4444);
 }
