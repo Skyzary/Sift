@@ -84,9 +84,6 @@ export function ContextMenu({
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className={styles.header}>
-        <div className={styles.title}>
-          {sourceNodeId ? "Добавить после ноды" : "Добавить трансформацию"}
-        </div>
         <div className={styles.searchWrap}>
           <Search size={13} className={styles.searchIcon} />
           <input

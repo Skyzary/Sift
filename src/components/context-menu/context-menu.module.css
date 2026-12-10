@@ -29,19 +29,9 @@
 }
 
 .header {
-  padding: var(--space-2-5) var(--space-2-5) var(--space-2);
+  padding: var(--space-2) var(--space-2-5);
   border-bottom: var(--border-width-thin) solid var(--color-border-subtle);
   flex-shrink: 0;
-}
-
-.title {
-  font-size: 0.625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-text-muted);
-  font-weight: var(--font-weight-semibold);
-  margin-bottom: var(--space-1-5);
-  padding: 0 2px;
 }
 
 .searchWrap {
@@ -111,6 +101,13 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
+  transition: background 140ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
+  }
 }
 
 .item:hover {
