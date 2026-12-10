@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { CustomJsNodeData } from "@/engine/types";
 import type { ColumnSchema } from "@/services/dataset-service";
 import styles from "./node-forms.module.css";
@@ -14,6 +15,19 @@ export function CustomJsForm({
   onChange,
 }: CustomJsFormProps) {
   const columns = inputSchemas.in ?? [];
+  const [draft, setDraft] = useState(data.code);
+
+  useEffect(() => {
+    setDraft(data.code);
+  }, [data.code]);
+
+  const isDirty = draft !== data.code;
+
+  const applyCode = () => {
+    if (isDirty) {
+      onChange({ ...data, code: draft });
+    }
+  };
 
   return (
     <div className={styles.section}>
@@ -26,9 +40,26 @@ export function CustomJsForm({
 
       <textarea
         className={styles.textarea}
-        value={data.code}
-        onChange={(e) => onChange({ ...data, code: e.target.value })}
+        aria-label="Код JavaScript"
+        placeholder="return rows.filter((row) => row.amount > 100);"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            applyCode();
+          }
+        }}
       />
+
+      <button
+        type="button"
+        className={styles.addButton}
+        disabled={!isDirty}
+        onClick={applyCode}
+      >
+        Применить (Ctrl+Enter)
+      </button>
     </div>
   );
 }

@@ -41,13 +41,13 @@ const HealthRuleSchema = z
           message: `Колонка "${val.column}": укажите min и/или max для диапазона`,
         });
       }
-      if (hasMin && Number.isNaN(Number(val.min))) {
+      if (hasMin && !Number.isFinite(Number(val.min))) {
         ctx.addIssue({
           code: "custom",
           message: `Колонка "${val.column}": некорректное значение min`,
         });
       }
-      if (hasMax && Number.isNaN(Number(val.max))) {
+      if (hasMax && !Number.isFinite(Number(val.max))) {
         ctx.addIssue({
           code: "custom",
           message: `Колонка "${val.column}": некорректное значение max`,
@@ -56,39 +56,43 @@ const HealthRuleSchema = z
     }
   });
 
-function compileHealthCondition(rule: HealthRule): string {
+function compileHealthCondition(rule: HealthRule): {
+  expr: string;
+  label: string;
+} {
   const parsed = HealthRuleSchema.safeParse(rule);
   if (!parsed.success) {
     throw new Error(parsed.error.issues[0]?.message ?? "Некорректное правило проверки");
   }
 
-  const col = escapeIdentifier(rule.column);
+  const data = parsed.data;
+  const col = escapeIdentifier(data.column);
   let raw: string;
 
-  switch (rule.rule) {
+  switch (data.rule) {
     case "not_null":
       raw = `${col} IS NOT NULL`;
       break;
     case "unique":
-      raw = `COUNT(*) OVER (PARTITION BY ${col}) = 1`;
+      raw = `${col} IS NULL OR COUNT(*) OVER (PARTITION BY ${col}) = 1`;
       break;
     case "regex":
-      raw = `regexp_full_match(CAST(${col} AS VARCHAR), ${escapeSqlString(rule.pattern)})`;
+      raw = `regexp_full_match(CAST(${col} AS VARCHAR), ${escapeSqlString(data.pattern)})`;
       break;
     case "range": {
       const numCol = `TRY_CAST(${col} AS DOUBLE)`;
       const bounds: string[] = [];
-      if (rule.min.trim() !== "") {
-        bounds.push(`${numCol} >= ${Number(rule.min)}`);
+      if (data.min.trim() !== "") {
+        bounds.push(`${numCol} >= ${Number(data.min)}`);
       }
-      if (rule.max.trim() !== "") {
-        bounds.push(`${numCol} <= ${Number(rule.max)}`);
+      if (data.max.trim() !== "") {
+        bounds.push(`${numCol} <= ${Number(data.max)}`);
       }
       raw = `(${bounds.join(" AND ")})`;
       break;
     }
     case "one_of": {
-      const list = rule.values
+      const list = data.values
         .split(",")
         .map((v) => v.trim())
         .filter(Boolean)
@@ -99,7 +103,10 @@ function compileHealthCondition(rule: HealthRule): string {
     }
   }
 
-  return `COALESCE((${raw}), FALSE)`;
+  return {
+    expr: `COALESCE((${raw}), FALSE)`,
+    label: escapeSqlString(`${data.column}: ${data.rule}`),
+  };
 }
 
 export const healthCheckNodeDef = defineNode<HealthCheckNodeData>({
@@ -109,6 +116,7 @@ export const healthCheckNodeDef = defineNode<HealthCheckNodeData>({
   category: "Продвинутые",
   inputs: ["in"],
   outputs: ["valid", "quarantine"],
+  needsInputColumns: true,
   createData: () => ({
     kind: "healthCheck",
     label: "Health Check",
@@ -120,12 +128,21 @@ export const healthCheckNodeDef = defineNode<HealthCheckNodeData>({
     const cteValid = `${ctx.cteName}_valid`;
     const cteQuarantine = `${ctx.cteName}_quarantine`;
 
+    const inCols = ctx.inputColumns?.in ?? [];
+    const existingReserved = ["__sift_valid", "quarantine_reason"].filter((c) =>
+      inCols.includes(c),
+    );
+    const selectStar =
+      existingReserved.length > 0
+        ? `* EXCLUDE (${existingReserved.map(escapeIdentifier).join(", ")})`
+        : "*";
+
     if (data.rules.length === 0) {
       return {
         ctes: [
           {
             name: cteA,
-            sql: `SELECT *, TRUE AS __sift_valid, '' AS quarantine_reason FROM ${parent}`,
+            sql: `SELECT ${selectStar}, TRUE AS __sift_valid, '' AS quarantine_reason FROM ${parent}`,
           },
           {
             name: cteValid,
@@ -140,10 +157,7 @@ export const healthCheckNodeDef = defineNode<HealthCheckNodeData>({
       };
     }
 
-    const conds = data.rules.map((r) => ({
-      expr: compileHealthCondition(r),
-      label: escapeSqlString(`${r.column}: ${r.rule}`),
-    }));
+    const conds = data.rules.map((r) => compileHealthCondition(r));
 
     const allValid = conds.map((c) => c.expr).join(" AND ");
     const reasons = conds
@@ -154,7 +168,7 @@ export const healthCheckNodeDef = defineNode<HealthCheckNodeData>({
       ctes: [
         {
           name: cteA,
-          sql: `SELECT *, (${allValid}) AS __sift_valid, concat_ws(', ', ${reasons}) AS quarantine_reason FROM ${parent}`,
+          sql: `SELECT ${selectStar}, (${allValid}) AS __sift_valid, concat_ws(', ', ${reasons}) AS quarantine_reason FROM ${parent}`,
         },
         {
           name: cteValid,

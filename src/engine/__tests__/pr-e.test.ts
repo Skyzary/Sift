@@ -209,6 +209,7 @@ describe("PR E: graph-schema, export, persistence & store", () => {
       }),
     };
     const mockPipeline = {
+      materializeForTarget: vi.fn(async () => new Map()),
       resolveInputColumns: vi.fn(async () => new Map()),
     };
 

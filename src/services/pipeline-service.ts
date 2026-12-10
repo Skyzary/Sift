@@ -26,11 +26,12 @@ export class PipelineQueryError extends Error {
 export type DuckQueryAdapter = Pick<
   DuckDBWorker,
   "query" | "registerFileText"
->;
+> &
+  Partial<Pick<DuckDBWorker, "dropFile">>;
 
-const MAX_JS_ROWS = 200_000;
+export const MAX_JS_ROWS = 200_000;
 
-function normalizeJsValue(value: unknown): unknown {
+export function normalizeJsValue(value: unknown): unknown {
   if (typeof value === "bigint") {
     const num = Number(value);
     return Number.isSafeInteger(num) ? num : value.toString();
@@ -40,6 +41,14 @@ function normalizeJsValue(value: unknown): unknown {
   }
   if (Array.isArray(value)) {
     return value.map(normalizeJsValue);
+  }
+  if (ArrayBuffer.isView(value)) {
+    const bytes = new Uint8Array(
+      value.buffer,
+      value.byteOffset,
+      value.byteLength,
+    );
+    return Array.from(bytes);
   }
   if (value !== null && typeof value === "object") {
     const out: Record<string, unknown> = {};
@@ -58,10 +67,27 @@ export class PipelineService {
     string,
     { key: string; fileName: string }
   >();
+  private readonly inFlightJs = new Map<string, Promise<string>>();
+  private jsFileSeq = 0;
 
   constructor(duckDB: DuckQueryAdapter, jsRunner: JsRunner = runJsInWorker) {
     this.duckDB = duckDB;
     this.jsRunner = jsRunner;
+  }
+
+  /**
+   * Очищает кэш материализованных customJs-нод и удаляет виртуальные файлы из DuckDB.
+   */
+  async clearJsCache(): Promise<void> {
+    const files = Array.from(this.jsCache.values())
+      .map((entry) => entry.fileName)
+      .filter((f) => f.length > 0);
+    this.jsCache.clear();
+    if (this.duckDB.dropFile) {
+      await Promise.all(
+        files.map((file) => this.duckDB.dropFile!(file).catch(() => {})),
+      );
+    }
   }
 
   /**
@@ -104,6 +130,7 @@ export class PipelineService {
         edges,
         parent.id,
         materialized,
+        schemaCache,
       );
       const { sql: parentSql } = compilePipelineToSql(
         nodes,
@@ -123,31 +150,58 @@ export class PipelineService {
         continue;
       }
 
-      const rawRows = await this.duckDB.query<Record<string, unknown>>(
-        `${parentSql} LIMIT ${MAX_JS_ROWS + 1}`,
-      );
-      if (rawRows.length > MAX_JS_ROWS) {
-        throw new Error(
-          `Превышен лимит в ${MAX_JS_ROWS} строк для JS-ноды "${node.data.label}"`,
-        );
+      const flightKey = `${node.id}\0${cacheKey}`;
+      let pending = this.inFlightJs.get(flightKey);
+      if (!pending) {
+        pending = (async () => {
+          const rawRows = await this.duckDB.query<Record<string, unknown>>(
+            `${parentSql} LIMIT ${MAX_JS_ROWS + 1}`,
+          );
+          if (rawRows.length > MAX_JS_ROWS) {
+            throw new Error(
+              `Превышен лимит в ${MAX_JS_ROWS} строк для JS-ноды "${node.data.label}"`,
+            );
+          }
+
+          const normalized = rawRows.map(
+            (r) => normalizeJsValue(r) as Record<string, unknown>,
+          );
+          const resultRows = await this.jsRunner(node.data.code, normalized);
+
+          if (
+            resultRows.length > 0 &&
+            resultRows.every((r) => Object.keys(r).length === 0)
+          ) {
+            throw new Error(
+              `Нода "${node.data.label}": JS-код вернул пустые объекты без колонок`,
+            );
+          }
+
+          let fileName = "";
+          if (resultRows.length > 0) {
+            const safeId = node.id.replace(/[^a-zA-Z0-9_-]/g, "_");
+            fileName = `__sift_js_${safeId}_v${++this.jsFileSeq}.json`;
+            const serializable = resultRows.map((r) => normalizeJsValue(r));
+            await this.duckDB.registerFileText(
+              fileName,
+              JSON.stringify(serializable),
+            );
+          }
+
+          const prev = this.jsCache.get(node.id);
+          if (prev && prev.fileName && prev.fileName !== fileName) {
+            void this.duckDB.dropFile?.(prev.fileName).catch(() => {});
+          }
+
+          this.jsCache.set(node.id, { key: cacheKey, fileName });
+          return fileName;
+        })().finally(() => {
+          this.inFlightJs.delete(flightKey);
+        });
+        this.inFlightJs.set(flightKey, pending);
       }
 
-      const normalized = rawRows.map(
-        (r) => normalizeJsValue(r) as Record<string, unknown>,
-      );
-      const resultRows = await this.jsRunner(node.data.code, normalized);
-
-      let fileName = "";
-      if (resultRows.length > 0) {
-        const safeId = node.id.replace(/[^a-zA-Z0-9_-]/g, "_");
-        fileName = `__sift_js_${safeId}.json`;
-        await this.duckDB.registerFileText(
-          fileName,
-          JSON.stringify(resultRows),
-        );
-      }
-
-      this.jsCache.set(node.id, { key: cacheKey, fileName });
+      const fileName = await pending;
       materialized.set(node.id, fileName);
     }
 

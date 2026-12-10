@@ -11,6 +11,11 @@ interface WorkerResponse {
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+/**
+ * Выполняет пользовательский JS-код в отдельном Web Worker с таймаутом.
+ * Изолирует главный поток и DOM, но выполняется в same-origin Worker
+ * (не является песочницей для недоверенного кода из внешних источников).
+ */
 export const runJsInWorker: JsRunner = (code, rows) => {
   return new Promise((resolve, reject) => {
     const worker = new Worker(
@@ -37,6 +42,12 @@ export const runJsInWorker: JsRunner = (code, rows) => {
       clearTimeout(timer);
       worker.terminate();
       reject(new Error(event.message || "Ошибка Web Worker JS-ноды"));
+    };
+
+    worker.onmessageerror = () => {
+      clearTimeout(timer);
+      worker.terminate();
+      reject(new Error("Ошибка десериализации результата JS-ноды"));
     };
 
     worker.postMessage({ code, rows });

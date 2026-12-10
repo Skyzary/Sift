@@ -5,7 +5,7 @@ import { defineNode } from "./types";
 export const customJsNodeDef = defineNode<CustomJsNodeData>({
   kind: "customJs",
   title: "Custom JS",
-  description: "Изолированный TypeScript/JS обработчик над батчем строк",
+  description: "Изолированный JavaScript обработчик над батчем строк",
   category: "Продвинутые",
   inputs: ["in"],
   outputs: ["out"],
@@ -16,8 +16,13 @@ export const customJsNodeDef = defineNode<CustomJsNodeData>({
   }),
   compile: (_data, ctx) => {
     const parent = ctx.inputs.in!;
+    if (ctx.materializedFile === undefined) {
+      throw new Error(
+        "Нода Custom JS требует предварительной материализации перед компиляцией SQL",
+      );
+    }
     const sql =
-      ctx.materializedFile && ctx.materializedFile.length > 0
+      ctx.materializedFile.length > 0
         ? `SELECT * FROM read_json_auto(${escapeSqlString(ctx.materializedFile)})`
         : `SELECT * FROM ${parent} LIMIT 0`;
 
