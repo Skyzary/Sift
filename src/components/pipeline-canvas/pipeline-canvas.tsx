@@ -13,6 +13,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  type EdgeTypes,
   type IsValidConnection,
   type NodeMouseHandler,
   type NodeTypes,
@@ -20,6 +21,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import ContextMenu from "@/components/context-menu/context-menu";
 import PipelineNodeCard from "@/components/pipeline-node/pipeline-node";
+import { SignalEdge } from "@/components/signal-edge/signal-edge";
 import SourceNode from "@/components/source-node/source-node";
 import { getAllNodeDefinitions } from "@/store/node-meta";
 import {
@@ -43,6 +45,11 @@ const nodeTypes: NodeTypes = Object.fromEntries(
     def.kind === "source" ? SourceNode : PipelineNodeCard,
   ]),
 ) as NodeTypes;
+
+const edgeTypes: EdgeTypes = {
+  default: SignalEdge,
+  signal: SignalEdge,
+};
 
 const MENU_WIDTH = 220;
 const MENU_HEIGHT = 160;
@@ -232,6 +239,7 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
