@@ -55,7 +55,11 @@ interface MenuState {
   sourceNodeId?: string;
 }
 
-function PipelineCanvasInner() {
+interface PipelineCanvasProps {
+  onImportClick?: () => void;
+}
+
+function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const nodes = usePipelineStore((s) => s.nodes);
@@ -265,17 +269,28 @@ function PipelineCanvasInner() {
 
       {nodes.length === 0 && (
         <div className={styles.dropHint}>
-          Перетащите CSV, JSON или Parquet сюда (или ПКМ для добавления нод)
+          <p className={styles.dropHintText}>
+            Перетащите CSV, JSON или Parquet сюда (или ПКМ для добавления нод)
+          </p>
+          {onImportClick && (
+            <button
+              type="button"
+              className={styles.dropHintButton}
+              onClick={onImportClick}
+            >
+              Импорт данных
+            </button>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-export function PipelineCanvas() {
+export function PipelineCanvas({ onImportClick }: PipelineCanvasProps) {
   return (
     <ReactFlowProvider>
-      <PipelineCanvasInner />
+      <PipelineCanvasInner onImportClick={onImportClick} />
     </ReactFlowProvider>
   );
 }

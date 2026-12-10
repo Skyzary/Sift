@@ -20,7 +20,7 @@ function OntologyExportButton() {
       disabled={ontologyLoading}
       onClick={() => void exportOntologyModel()}
     >
-      Экспорт модели (.duckdb)
+      Экспорт (.duckdb)
     </button>
   );
 }
@@ -130,9 +130,15 @@ export function App() {
       <header className={styles.header}>
         <div className={styles.brandGroup}>
           <span className={styles.brand}>Sift</span>
-          <div className={styles.viewSwitcher}>
+          <div
+            className={styles.viewSwitcher}
+            role="tablist"
+            aria-label="Режим работы"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeView === "pipeline"}
               className={`${styles.viewBtn} ${
                 activeView === "pipeline" ? styles.viewBtnActive : ""
               }`}
@@ -142,6 +148,8 @@ export function App() {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeView === "ontology"}
               className={`${styles.viewBtn} ${
                 activeView === "ontology" ? styles.viewBtnActive : ""
               }`}
@@ -195,7 +203,7 @@ export function App() {
                 disabled={isResetting}
                 onClick={exportProjectFile}
               >
-                Сохранить проект (.json)
+                Сохранить (.json)
               </button>
               <button
                 type="button"
@@ -203,7 +211,7 @@ export function App() {
                 disabled={isResetting}
                 onClick={() => projectInputRef.current?.click()}
               >
-                Открыть проект
+                Открыть (.json)
               </button>
               <input
                 ref={projectInputRef}
@@ -220,7 +228,7 @@ export function App() {
                 disabled={isResetting}
                 onClick={() => fileInputRef.current?.click()}
               >
-                Импорт файла
+                Импорт данных
               </button>
               <input
                 ref={fileInputRef}
@@ -241,7 +249,9 @@ export function App() {
         <>
           <div className={styles.workspace}>
             <main className={styles.canvasArea}>
-              <PipelineCanvas />
+              <PipelineCanvas
+                onImportClick={() => fileInputRef.current?.click()}
+              />
             </main>
             <InspectorPanel />
           </div>

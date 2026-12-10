@@ -9,12 +9,34 @@
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: var(--space-3);
   text-align: center;
   padding: var(--space-4);
   pointer-events: none;
   color: var(--color-text-subtle);
   font-size: var(--font-size-md);
   font-family: var(--font-sans);
+}
+
+.dropHintText {
+  margin: 0;
+}
+
+.dropHintButton {
+  pointer-events: auto;
+  padding: var(--space-1-5) var(--space-3-5);
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.dropHintButton:hover {
+  background: var(--color-accent-hover);
 }

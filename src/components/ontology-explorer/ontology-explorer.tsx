@@ -15,6 +15,7 @@ import {
   useOntologyStore,
   type OntologyFlowNode,
 } from "@/store/use-ontology-store";
+import { useUiStore } from "@/store/use-ui-store";
 import styles from "./ontology-explorer.module.css";
 
 const ontologyNodeTypes: NodeTypes = {
@@ -27,7 +28,9 @@ function OntologyExplorerInner() {
   const nodes = useOntologyStore((s) => s.nodes);
   const edges = useOntologyStore((s) => s.edges);
   const error = useOntologyStore((s) => s.error);
+  const loading = useOntologyStore((s) => s.loading);
   const layoutVersion = useOntologyStore((s) => s.layoutVersion);
+  const setActiveView = useUiStore((s) => s.setActiveView);
   const { fitView } = useReactFlow<OntologyFlowNode>();
 
   const onNodesChange = useOntologyStore((s) => s.onNodesChange);
@@ -66,13 +69,26 @@ function OntologyExplorerInner() {
 
   return (
     <div className={styles.root}>
-      {error && <div className={styles.error}>Ошибка: {error}</div>}
+      {error && (
+        <div className={styles.error} role="alert">
+          <span>Ошибка: {error}</span>
+          <button
+            type="button"
+            className={styles.errorClose}
+            aria-label="Скрыть ошибку"
+            onClick={() => useOntologyStore.setState({ error: null })}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <div className={styles.main}>
         <aside className={styles.sidebar}>
           <div className={styles.sidebarControls}>
             <select
               className={styles.select}
+              aria-label="Тип объекта"
               value={activeType}
               onChange={(e) => {
                 const nextType = e.target.value;
@@ -94,6 +110,7 @@ function OntologyExplorerInner() {
             <input
               type="text"
               className={styles.input}
+              aria-label="Поиск объектов"
               placeholder="Поиск объектов..."
               value={query}
               onChange={(e) => {
@@ -113,9 +130,20 @@ function OntologyExplorerInner() {
           </div>
 
           <div className={styles.results}>
-            {objectTypes.length === 0 ? (
+            {loading && objectTypes.length === 0 ? (
+              <div className={styles.empty}>Загрузка онтологии…</div>
+            ) : objectTypes.length === 0 ? (
               <div className={styles.empty}>
-                Добавьте ноду «Object Type» на пайплайн и переключитесь сюда
+                <p className={styles.emptyText}>
+                  Добавьте ноду «Object Type» на пайплайн и переключитесь сюда
+                </p>
+                <button
+                  type="button"
+                  className={styles.emptyAction}
+                  onClick={() => setActiveView("pipeline")}
+                >
+                  Перейти в пайплайн
+                </button>
               </div>
             ) : searchResults.length === 0 ? (
               <div className={styles.empty}>Объекты не найдены</div>
