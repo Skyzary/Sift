@@ -10,6 +10,10 @@ import { create } from "zustand";
 import { wouldCreateCycle } from "@/engine/dag";
 import type { SerializedGraph } from "@/engine/graph-schema";
 import { computeLayeredLayout } from "@/engine/layout";
+import {
+  PipelineHistoryCaretaker,
+  PipelineMemento,
+} from "@/engine/memento";
 import { getNodeDefinition, isRegisteredKind } from "@/engine/nodes";
 import type {
   CleanNodeData,
@@ -84,6 +88,8 @@ export interface PipelineStore {
   edges: Edge[];
   groups: PipelineNodeGroup[];
   nodeClipboard: NodeClipboard | null;
+  canUndo: boolean;
+  canRedo: boolean;
   selectedNodeId: string | null;
 
   previewRows: Record<string, unknown>[];
@@ -137,6 +143,8 @@ export interface PipelineStore {
   addNodeToGroup: (groupId: string, nodeId: string) => void;
   setGroupColor: (groupId: string, color: string) => void;
   removeGroup: (groupId: string) => void;
+  undo: () => void;
+  redo: () => void;
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -296,6 +304,39 @@ export const createPipelineStore = (
   let restoreProjectPromise: Promise<boolean> | null = null;
   const importingFiles = new Set<string>();
   const removingNodeIds = new Set<string>();
+  const historyCaretaker = new PipelineHistoryCaretaker<
+    PipelineNode,
+    Edge,
+    PipelineNodeGroup
+  >(50);
+
+  let isDraggingNodes = false;
+
+  const createCurrentMemento = (state: {
+    nodes: PipelineNode[];
+    edges: Edge[];
+    groups: PipelineNodeGroup[];
+    selectedNodeId: string | null;
+  }) =>
+    new PipelineMemento({
+      nodes: state.nodes,
+      edges: state.edges,
+      groups: state.groups,
+      selectedNodeId: state.selectedNodeId,
+    });
+
+  const recordHistorySnapshot = (state: {
+    nodes: PipelineNode[];
+    edges: Edge[];
+    groups: PipelineNodeGroup[];
+    selectedNodeId: string | null;
+  }) => {
+    historyCaretaker.save(createCurrentMemento(state));
+    return {
+      canUndo: historyCaretaker.canUndo,
+      canRedo: historyCaretaker.canRedo,
+    };
+  };
 
   const cancelScheduledRefresh = () => {
     if (refreshTimer !== null) {
@@ -320,6 +361,8 @@ export const createPipelineStore = (
     edges: [],
     groups: [],
     nodeClipboard: null,
+    canUndo: false,
+    canRedo: false,
     selectedNodeId: null,
 
     previewRows: [],
@@ -339,12 +382,28 @@ export const createPipelineStore = (
         return;
       }
 
+      const positionChanges = changes.getByType("position");
+      const anyDragging = positionChanges.some((c) => c.dragging === true);
+      const anyDragEnd = positionChanges.some((c) => c.dragging === false);
+      let historyFlags: { canUndo: boolean; canRedo: boolean } | undefined;
+
+      if (anyDragging && !isDraggingNodes) {
+        isDraggingNodes = true;
+        historyFlags = recordHistorySnapshot(get());
+      } else if (anyDragEnd) {
+        isDraggingNodes = false;
+      }
+
       const removeChanges = changes.getByType("remove");
       if (removeChanges.length === 0) {
-        set((state) => ({ nodes: changes.applyTo(state.nodes) }));
+        set((state) => ({
+          nodes: changes.applyTo(state.nodes),
+          ...(historyFlags ?? {}),
+        }));
         return;
       }
 
+      historyFlags = recordHistorySnapshot(get());
       const removedIds = new Set(removeChanges.map((change) => change.id));
       const removedNodes = get().nodes.filter((node) =>
         removedIds.has(node.id),
@@ -366,6 +425,7 @@ export const createPipelineStore = (
         return {
           nodes: nextNodes,
           edges: nextEdges,
+          ...(historyFlags ?? {}),
           ...(wasSelected ? EMPTY_PREVIEW_STATE : {}),
         };
       });
@@ -390,7 +450,13 @@ export const createPipelineStore = (
         return;
       }
       const hasEdgeRemoval = changes.getByType("remove").length > 0;
-      set((state) => ({ edges: changes.applyTo(state.edges) }));
+      const historyFlags = hasEdgeRemoval
+        ? recordHistorySnapshot(get())
+        : undefined;
+      set((state) => ({
+        edges: changes.applyTo(state.edges),
+        ...(historyFlags ?? {}),
+      }));
       if (hasEdgeRemoval) {
         const selectedId = get().selectedNodeId;
         if (selectedId) {
@@ -403,7 +469,11 @@ export const createPipelineStore = (
       if (!isValidPipelineConnection(get().nodes, get().edges, connection)) {
         return;
       }
-      set((state) => ({ edges: addEdge(connection, state.edges) }));
+      const historyFlags = recordHistorySnapshot(get());
+      set((state) => ({
+        edges: addEdge(connection, state.edges),
+        ...historyFlags,
+      }));
       if (connection.target && get().selectedNodeId === connection.target) {
         void get().selectNode(connection.target);
       }
@@ -493,6 +563,8 @@ export const createPipelineStore = (
     },
 
     addTransformNode: async (kind, position, sourceNodeId) => {
+      historyCaretaker.save(createCurrentMemento(get()));
+      set({ canUndo: historyCaretaker.canUndo, canRedo: historyCaretaker.canRedo });
       const nodes = get().nodes;
       const sourceNode = sourceNodeId
         ? nodes.find((n) => n.id === sourceNodeId)
@@ -552,7 +624,8 @@ export const createPipelineStore = (
     updateNodeData: (nodeId, updater) => {
       let prevData: PipelineNodeData | undefined;
       let nextData: PipelineNodeData | undefined;
-      const nextNodes = get().nodes.map((node) => {
+      const currentState = get();
+      const nextNodes = currentState.nodes.map((node) => {
         if (node.id !== nodeId) {
           return node;
         }
@@ -560,11 +633,13 @@ export const createPipelineStore = (
         nextData = updater(node.data);
         return { ...node, data: nextData };
       });
-      set({ nodes: nextNodes });
 
       if (!prevData || !nextData || prevData === nextData) {
         return;
       }
+
+      const historyFlags = recordHistorySnapshot(currentState);
+      set({ nodes: nextNodes, ...historyFlags });
 
       const { label: _prevLabel, ...prevRest } = prevData;
       const { label: _nextLabel, ...nextRest } = nextData;
@@ -688,6 +763,7 @@ export const createPipelineStore = (
         }
 
         let remainingSelectedId: string | null = null;
+        const historyFlags = recordHistorySnapshot(get());
         set((state) => {
           if (!state.nodes.includes(node)) {
             return state;
@@ -709,6 +785,7 @@ export const createPipelineStore = (
           return {
             nodes: nextNodes,
             edges: nextEdges,
+            ...historyFlags,
             ...(wasSelected ? EMPTY_PREVIEW_STATE : {}),
           };
         });
@@ -992,9 +1069,13 @@ export const createPipelineStore = (
         await Promise.all(files.map((name) => svc.removeFile(name)));
         await resolvePipelineService().clearJsCache?.();
 
+        historyCaretaker.clear();
         set({
           nodes: [],
           edges: [],
+          groups: [],
+          canUndo: false,
+          canRedo: false,
           ...EMPTY_PREVIEW_STATE,
           isExporting: false,
           isResetting: false,
@@ -1021,7 +1102,8 @@ export const createPipelineStore = (
         set({ layoutVersion: layoutVersion + 1 });
         return;
       }
-      set({ nodes: nextNodes, layoutVersion: layoutVersion + 1 });
+      const historyFlags = recordHistorySnapshot(get());
+      set({ nodes: nextNodes, layoutVersion: layoutVersion + 1, ...historyFlags });
     },
 
     updatePreviewCell: (rowIndex, columnName, value) => {
@@ -1074,6 +1156,8 @@ export const createPipelineStore = (
     pasteNodes: (position) => {
       const { nodeClipboard, nodes, edges } = get();
       if (!nodeClipboard || nodeClipboard.nodes.length === 0) return;
+      historyCaretaker.save(createCurrentMemento(get()));
+      set({ canUndo: historyCaretaker.canUndo, canRedo: historyCaretaker.canRedo });
 
       const minX = Math.min(...nodeClipboard.nodes.map((n) => n.position.x));
       const minY = Math.min(...nodeClipboard.nodes.map((n) => n.position.y));
@@ -1134,6 +1218,7 @@ export const createPipelineStore = (
     createGroup: (nodeIds, label) => {
       const uniqueIds = Array.from(new Set(nodeIds));
       if (uniqueIds.length === 0) return;
+      historyCaretaker.save(createCurrentMemento(get()));
       const { groups } = get();
       const id = `group-${Date.now()}`;
       const groupLabel = label?.trim() || `Группа ${groups.length + 1}`;
@@ -1142,31 +1227,76 @@ export const createPipelineStore = (
           ...groups,
           { id, label: groupLabel, nodeIds: uniqueIds, color: "#38bdf8" },
         ],
+        canUndo: historyCaretaker.canUndo,
+        canRedo: historyCaretaker.canRedo,
       });
     },
 
     setGroupColor: (groupId, color) => {
+      historyCaretaker.save(createCurrentMemento(get()));
       set((state) => ({
         groups: state.groups.map((g) =>
           g.id === groupId ? { ...g, color } : g,
         ),
+        canUndo: historyCaretaker.canUndo,
+        canRedo: historyCaretaker.canRedo,
       }));
     },
 
     addNodeToGroup: (groupId, nodeId) => {
+      historyCaretaker.save(createCurrentMemento(get()));
       set((state) => ({
         groups: state.groups.map((g) =>
           g.id === groupId && !g.nodeIds.includes(nodeId)
             ? { ...g, nodeIds: [...g.nodeIds, nodeId] }
             : g,
         ),
+        canUndo: historyCaretaker.canUndo,
+        canRedo: historyCaretaker.canRedo,
       }));
     },
 
     removeGroup: (groupId) => {
+      historyCaretaker.save(createCurrentMemento(get()));
       set((state) => ({
         groups: state.groups.filter((g) => g.id !== groupId),
+        canUndo: historyCaretaker.canUndo,
+        canRedo: historyCaretaker.canRedo,
       }));
+    },
+
+    undo: () => {
+      const previous = historyCaretaker.undo(createCurrentMemento(get()));
+      if (!previous) return;
+      const snap = previous.getState();
+      set({
+        nodes: snap.nodes,
+        edges: snap.edges,
+        groups: snap.groups,
+        selectedNodeId: snap.selectedNodeId,
+        canUndo: historyCaretaker.canUndo,
+        canRedo: historyCaretaker.canRedo,
+      });
+      if (snap.selectedNodeId) {
+        void get().selectNode(snap.selectedNodeId);
+      }
+    },
+
+    redo: () => {
+      const next = historyCaretaker.redo(createCurrentMemento(get()));
+      if (!next) return;
+      const snap = next.getState();
+      set({
+        nodes: snap.nodes,
+        edges: snap.edges,
+        groups: snap.groups,
+        selectedNodeId: snap.selectedNodeId,
+        canUndo: historyCaretaker.canUndo,
+        canRedo: historyCaretaker.canRedo,
+      });
+      if (snap.selectedNodeId) {
+        void get().selectNode(snap.selectedNodeId);
+      }
     },
   }));
 };

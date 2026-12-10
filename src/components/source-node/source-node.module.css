@@ -31,19 +31,31 @@
 }
 
 .removeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 9999px;
   background: transparent;
-  border: none;
+  border: var(--border-width-thin) solid transparent;
   color: var(--color-text-muted);
   cursor: pointer;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-xs);
   line-height: 1;
-  padding: 0 var(--space-0-5);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .removeButton:hover {
   color: var(--color-danger);
   background: var(--color-danger-bg);
-  border-radius: 4px;
+  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
+  transform: scale(1.06);
+}
+
+.removeButton:active {
+  transform: scale(0.94);
 }
 
 .label {

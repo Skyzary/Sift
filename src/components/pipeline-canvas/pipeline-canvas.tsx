@@ -150,6 +150,8 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
   const createGroup = usePipelineStore((s) => s.createGroup);
   const addNodeToGroup = usePipelineStore((s) => s.addNodeToGroup);
   const removeGroup = usePipelineStore((s) => s.removeGroup);
+  const undo = usePipelineStore((s) => s.undo);
+  const redo = usePipelineStore((s) => s.redo);
   const isRestoring = usePipelineStore((s) => s.isRestoring);
   const layoutVersion = usePipelineStore((s) => s.layoutVersion);
   const onNodesChange = usePipelineStore((s) => s.onNodesChange);
@@ -339,7 +341,16 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
 
       const selectedIds = nodes.filter((n) => n.selected).map((n) => n.id);
       const key = e.key.toLowerCase();
-      if (key === "c" && selectedIds.length > 0) {
+      if (key === "z" && e.shiftKey) {
+        e.preventDefault();
+        redo();
+      } else if (key === "z") {
+        e.preventDefault();
+        undo();
+      } else if (key === "y" && !e.shiftKey) {
+        e.preventDefault();
+        redo();
+      } else if (key === "c" && selectedIds.length > 0) {
         e.preventDefault();
         copyNodes(selectedIds);
       } else if (key === "x" && selectedIds.length > 0) {
@@ -352,7 +363,7 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [nodes, nodeClipboard, copyNodes, cutNodes, pasteNodes]);
+  }, [nodes, nodeClipboard, copyNodes, cutNodes, pasteNodes, undo, redo]);
 
   const flowNodes = useMemo(() => {
     const groupNodes: Node[] = [];
