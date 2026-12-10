@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type AppView = "pipeline" | "ontology";
+export type AppView = "pipeline" | "ontology" | "files";
 
 interface UiStore {
   activeView: AppView;
