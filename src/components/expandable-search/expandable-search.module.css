@@ -1,0 +1,64 @@
+.trigger {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: var(--border-width-thin) solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  justify-content: center;
+}
+
+.trigger:hover {
+  background: var(--color-bg-hover);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+.box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.icon {
+  position: absolute;
+  left: 8px;
+  color: var(--color-text-subtle);
+  pointer-events: none;
+}
+
+.input {
+  height: 28px;
+  padding: 0 24px 0 26px;
+  border: var(--border-width-thin) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+  font-family: var(--font-sans);
+  outline: none;
+  box-shadow: var(--shadow-focus-accent);
+}
+
+.input::placeholder {
+  color: var(--color-text-subtle);
+}
+
+.clear {
+  position: absolute;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  justify-content: center;
+}
+
+.clear:hover {
+  color: var(--color-text-primary);
+}

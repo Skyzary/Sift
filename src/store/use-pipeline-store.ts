@@ -110,6 +110,11 @@ export interface PipelineStore {
   importProjectFile: (text: string) => Promise<void>;
   newProject: () => Promise<boolean>;
   autoLayout: () => void;
+  updatePreviewCell: (
+    rowIndex: number,
+    columnName: string,
+    value: unknown,
+  ) => void;
 }
 
 const getErrorMessage = (error: unknown): string =>
@@ -993,6 +998,19 @@ export const createPipelineStore = (
         return;
       }
       set({ nodes: nextNodes, layoutVersion: layoutVersion + 1 });
+    },
+
+    updatePreviewCell: (rowIndex, columnName, value) => {
+      const { previewRows } = get();
+      if (rowIndex < 0 || rowIndex >= previewRows.length) {
+        return;
+      }
+      const nextRows = previewRows.slice();
+      nextRows[rowIndex] = {
+        ...nextRows[rowIndex],
+        [columnName]: value,
+      };
+      set({ previewRows: nextRows });
     },
   }));
 };

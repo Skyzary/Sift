@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartView } from "@/components/chart-view/chart-view";
-import type { ExportFormat } from "@/services/export-service";
 import { getNodeDefinition } from "@/store/node-meta";
 import { usePipelineStore } from "@/store/use-pipeline-store";
 import {
@@ -12,34 +11,18 @@ import {
   toggleColumnSort,
   type TableSortRule,
 } from "@/utils/table-sort";
+import { PreviewToolbar } from "./preview-toolbar";
+import { formatCellValue, parseEditedCellValue } from "./preview-utils";
 import styles from "./preview-panel.module.css";
 
 const ROW_HEIGHT = 30;
 const OVERSCAN_ROWS = 15;
 const DEFAULT_VIEWPORT_HEIGHT = 300;
 
-function formatCellValue(value: unknown): { text: string; isNull: boolean } {
-  if (value === null || value === undefined) {
-    return { text: "NULL", isNull: true };
-  }
-  if (typeof value === "object") {
-    try {
-      return {
-        text: JSON.stringify(value, (_, v: unknown) =>
-          typeof v === "bigint" ? v.toString() : v,
-        ),
-        isNull: false,
-      };
-    } catch {
-      return { text: String(value), isNull: false };
-    }
-  }
-  return { text: String(value), isNull: false };
-}
-
 export function PreviewPanel() {
   const [showSql, setShowSql] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "chart">("table");
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [sortState, setSortState] = useState<{
     key: string;
     rules: TableSortRule[];
@@ -48,6 +31,16 @@ export function PreviewPanel() {
     key: string;
     query: string;
   }>({ key: "", query: "" });
+  const [editingCell, setEditingCell] = useState<{
+    rowIndex: number;
+    columnName: string;
+    columnType: string;
+    draft: string;
+  } | null>(null);
+  const [editedCellsState, setEditedCellsState] = useState<{
+    key: string;
+    cells: Set<string>;
+  }>({ key: "", cells: new Set() });
 
   const selectedNodeId = usePipelineStore((s) => s.selectedNodeId);
   const selectedNodeData = usePipelineStore((s) =>
@@ -63,6 +56,7 @@ export function PreviewPanel() {
   const isLoadingPreview = usePipelineStore((s) => s.isLoadingPreview);
   const isExporting = usePipelineStore((s) => s.isExporting);
   const exportSelected = usePipelineStore((s) => s.exportSelected);
+  const updatePreviewCell = usePipelineStore((s) => s.updatePreviewCell);
   const error = usePipelineStore((s) => s.error);
 
   const tableWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -120,10 +114,16 @@ export function PreviewPanel() {
     () => filterTableRows(previewRows, columnNames, searchQuery),
     [previewRows, columnNames, searchQuery],
   );
-
   const sortedRows = useMemo(
     () => sortTableRows(filteredRows, sortRules),
     [filteredRows, sortRules],
+  );
+  const editedCells = useMemo(
+    () =>
+      editedCellsState.key === sortKey
+        ? editedCellsState.cells
+        : new Set<string>(),
+    [editedCellsState, sortKey],
   );
 
   const handleSortClick = useCallback(
@@ -139,9 +139,21 @@ export function PreviewPanel() {
     [sortKey],
   );
 
-  const handleClearSort = useCallback(() => {
-    setSortState({ key: sortKey, rules: [] });
-  }, [sortKey]);
+  const commitCellEdit = useCallback(() => {
+    if (!editingCell) return;
+    const parsed = parseEditedCellValue(
+      editingCell.draft,
+      editingCell.columnType,
+    );
+    updatePreviewCell(editingCell.rowIndex, editingCell.columnName, parsed);
+    setEditedCellsState((prev) => {
+      const next =
+        prev.key === sortKey ? new Set(prev.cells) : new Set<string>();
+      next.add(`${editingCell.rowIndex}:${editingCell.columnName}`);
+      return { key: sortKey, cells: next };
+    });
+    setEditingCell(null);
+  }, [editingCell, sortKey, updatePreviewCell]);
 
   if (!selectedNodeId || !selectedNodeData) {
     return (
@@ -158,8 +170,6 @@ export function PreviewPanel() {
   }
 
   const def = getNodeDefinition(selectedNodeData.kind);
-  const hasMultipleOutputs = def.outputs.length > 1;
-
   const totalRows = sortedRows.length;
   const startIndex = Math.max(
     0,
@@ -174,134 +184,32 @@ export function PreviewPanel() {
   const visibleRows = sortedRows.slice(startIndex, endIndex);
 
   return (
-    <div className={styles.panel}>
-      <div className={styles.toolbar}>
-        <div className={styles.toolbarLeft}>
-          <span className={styles.toolbarTitle}>{selectedNodeData.label}</span>
-          {!error && (
-            <span className={styles.rowCount}>
-              {isLoadingPreview
-                ? "Загрузка..."
-                : searchQuery.trim()
-                  ? `Строк: ${totalRows} / ${previewRows.length}`
-                  : `Строк: ${totalRows}`}
-            </span>
-          )}
-        </div>
-
-        <div className={styles.toolbarRight}>
-          {hasMultipleOutputs && (
-            <div className={styles.outputSwitch}>
-              {def.outputs.map((handleId) => {
-                const active =
-                  (previewOutput ?? def.outputs[0]) === handleId;
-                return (
-                  <button
-                    key={handleId}
-                    type="button"
-                    className={`${styles.toggleBtn} ${
-                      active ? styles.toggleBtnActive : ""
-                    }`}
-                    onClick={() => void setPreviewOutput(handleId)}
-                  >
-                    {handleId}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {viewMode === "table" && (
-            <div className={styles.searchBox}>
-              <input
-                type="text"
-                className={styles.searchInput}
-                value={searchQuery}
-                onChange={(e) =>
-                  setSearchState({ key: sortKey, query: e.target.value })
-                }
-                placeholder="Поиск по таблице..."
-                aria-label="Поиск по таблице"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className={styles.searchClear}
-                  onClick={() => setSearchState({ key: sortKey, query: "" })}
-                  aria-label="Очистить поиск"
-                  title="Очистить поиск"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          )}
-
-          {viewMode === "table" && sortRules.length > 0 && (
-            <button
-              type="button"
-              className={styles.toggleBtn}
-              onClick={handleClearSort}
-              title="Сбросить сортировку таблицы"
-            >
-              Сбросить сортировку ({sortRules.length})
-            </button>
-          )}
-
-          <div className={styles.outputSwitch}>
-            <button
-              type="button"
-              className={`${styles.toggleBtn} ${
-                viewMode === "table" ? styles.toggleBtnActive : ""
-              }`}
-              onClick={() => setViewMode("table")}
-            >
-              Таблица
-            </button>
-            <button
-              type="button"
-              className={`${styles.toggleBtn} ${
-                viewMode === "chart" ? styles.toggleBtnActive : ""
-              }`}
-              onClick={() => setViewMode("chart")}
-            >
-              Диаграмма
-            </button>
-          </div>
-
-          {previewSql && (
-            <button
-              type="button"
-              className={`${styles.toggleBtn} ${
-                showSql ? styles.toggleBtnActive : ""
-              }`}
-              onClick={() => setShowSql((v) => !v)}
-            >
-              SQL
-            </button>
-          )}
-
-          <select
-            className={styles.exportSelect}
-            value=""
-            disabled={isExporting || isLoadingPreview || Boolean(error)}
-            aria-label="Экспорт результата"
-            onChange={(e) => {
-              const fmt = e.target.value as ExportFormat | "";
-              if (fmt) {
-                void exportSelected(fmt);
-              }
-            }}
-          >
-            <option value="">{isExporting ? "Экспорт..." : "Экспорт ▾"}</option>
-            <option value="csv">CSV (.csv)</option>
-            <option value="parquet">Parquet (.parquet)</option>
-            <option value="json">JSON (.json)</option>
-            <option value="xlsx">Excel (.xlsx)</option>
-            <option value="duckdb">DuckDB (.duckdb)</option>
-          </select>
-        </div>
-      </div>
+    <div
+      className={`${styles.panel} ${isFullscreen ? styles.panelFullscreen : ""}`}
+    >
+      <PreviewToolbar
+        title={selectedNodeData.label}
+        error={error}
+        isLoadingPreview={isLoadingPreview}
+        totalRows={totalRows}
+        unfilteredRowsCount={previewRows.length}
+        searchQuery={searchQuery}
+        onSearchChange={(q) => setSearchState({ key: sortKey, query: q })}
+        outputs={def.outputs}
+        previewOutput={previewOutput}
+        onSelectOutput={(h) => void setPreviewOutput(h)}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        sortRulesCount={sortRules.length}
+        onClearSort={() => setSortState({ key: sortKey, rules: [] })}
+        previewSql={previewSql}
+        showSql={showSql}
+        onToggleSql={() => setShowSql((v) => !v)}
+        isExporting={isExporting}
+        onExport={(fmt) => void exportSelected(fmt)}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => setIsFullscreen((v) => !v)}
+      />
 
       {showSql && previewSql && (
         <pre className={styles.sqlBlock}>{previewSql}</pre>
@@ -383,16 +291,13 @@ export function PreviewPanel() {
                     <tr aria-hidden="true">
                       <td
                         colSpan={previewSchema.length}
-                        style={{
-                          height: topSpacerHeight,
-                          padding: 0,
-                          border: 0,
-                        }}
+                        style={{ height: topSpacerHeight, padding: 0, border: 0 }}
                       />
                     </tr>
                   )}
                   {visibleRows.map((row, offset) => {
                     const rowIndex = startIndex + offset;
+                    const originalRowIndex = previewRows.indexOf(row);
                     return (
                       <tr
                         key={rowIndex}
@@ -403,26 +308,81 @@ export function PreviewPanel() {
                           const formatted = formatCellValue(
                             row[col.column_name],
                           );
+                          const isEditing =
+                            editingCell !== null &&
+                            editingCell.rowIndex === originalRowIndex &&
+                            editingCell.columnName === col.column_name;
+                          const isEdited = editedCells.has(
+                            `${originalRowIndex}:${col.column_name}`,
+                          );
                           return (
                             <td
                               key={`${col.column_name}-${colIndex}`}
-                              className={`${styles.td} ${formatted.isNull ? styles.nullValue : ""}`}
-                              title={formatted.text}
+                              className={`${styles.td} ${formatted.isNull ? styles.nullValue : ""} ${isEdited ? styles.tdEdited : ""} ${isEditing ? styles.tdEditing : ""}`}
+                              title={
+                                isEditing
+                                  ? undefined
+                                  : `${formatted.text} (двойной клик — редактировать)`
+                              }
+                              onDoubleClick={() => {
+                                if (originalRowIndex < 0) return;
+                                setEditingCell({
+                                  rowIndex: originalRowIndex,
+                                  columnName: col.column_name,
+                                  columnType: col.column_type,
+                                  draft: formatted.isNull ? "" : formatted.text,
+                                });
+                              }}
                             >
-                              {!formatted.isNull && searchQuery.trim()
-                                ? splitHighlightSegments(
-                                    formatted.text,
-                                    searchQuery,
-                                  ).map((seg, i) =>
-                                    seg.match ? (
-                                      <mark key={i} className={styles.highlight}>
-                                        {seg.text}
-                                      </mark>
-                                    ) : (
-                                      <span key={i}>{seg.text}</span>
-                                    ),
-                                  )
-                                : formatted.text}
+                              {isEditing ? (
+                                <>
+                                  <span
+                                    className={styles.cellPlaceholder}
+                                    aria-hidden="true"
+                                  >
+                                    {formatted.text}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    size={1}
+                                    className={styles.cellInput}
+                                    value={editingCell.draft}
+                                    autoFocus
+                                    onChange={(e) =>
+                                      setEditingCell((prev) =>
+                                        prev
+                                          ? { ...prev, draft: e.target.value }
+                                          : null,
+                                      )
+                                    }
+                                    onBlur={commitCellEdit}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        commitCellEdit();
+                                      } else if (e.key === "Escape") {
+                                        e.preventDefault();
+                                        setEditingCell(null);
+                                      }
+                                    }}
+                                  />
+                                </>
+                              ) : !formatted.isNull && searchQuery.trim() ? (
+                                splitHighlightSegments(
+                                  formatted.text,
+                                  searchQuery,
+                                ).map((seg, i) =>
+                                  seg.match ? (
+                                    <mark key={i} className={styles.highlight}>
+                                      {seg.text}
+                                    </mark>
+                                  ) : (
+                                    <span key={i}>{seg.text}</span>
+                                  ),
+                                )
+                              ) : (
+                                formatted.text
+                              )}
                             </td>
                           );
                         })}
