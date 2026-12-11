@@ -75,17 +75,24 @@
 .handleLabelRight {
   position: absolute;
   transform: translateY(-50%);
-  font-size: var(--font-size-2xs);
+  font-size: 0.625rem;
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
   color: var(--color-text-muted);
   pointer-events: none;
-  background: var(--color-bg-elevated);
-  padding: 0 var(--space-0-5);
+  background: var(--color-bg-surface);
+  border: var(--border-width-thin) solid var(--color-border-default);
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  box-shadow: var(--shadow-node);
 }
 
 .handleLabelLeft {
-  left: var(--space-2);
+  right: calc(100% + 10px);
 }
 
 .handleLabelRight {
-  right: var(--space-2);
+  left: calc(100% + 10px);
 }

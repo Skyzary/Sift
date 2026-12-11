@@ -150,6 +150,31 @@ export const PipelineNodeDataSchema = z.discriminatedUnion("kind", [
     label: z.string(),
     distinct: z.boolean(),
   }),
+  z.object({
+    kind: z.literal("objectType"),
+    label: z.string(),
+    name: z.string(),
+    primaryKey: z.string(),
+    titleColumn: z.string(),
+    properties: z.array(z.string()),
+    links: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        foreignKey: z.string(),
+        targetObjectType: z.string(),
+      }),
+    ),
+  }),
+  z.object({
+    kind: z.literal("linkType"),
+    label: z.string(),
+    name: z.string(),
+    sourceObjectType: z.string(),
+    sourceKey: z.string(),
+    targetObjectType: z.string(),
+    targetKey: z.string(),
+  }),
 ]);
 
 export const SerializedNodeSchema = z
