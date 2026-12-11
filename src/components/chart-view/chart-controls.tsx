@@ -1,3 +1,4 @@
+import { BarChart2, ChartColumn, PieChart as PieChartIcon } from "lucide-react";
 import type { ColumnSchema } from "@/services/dataset-service";
 import type { AggregationMode, ChartSortBy, ChartType } from "@/utils/chart-data";
 import styles from "./chart-view.module.css";
@@ -57,6 +58,13 @@ export function ChartControls({
             }`}
             onClick={() => onChartTypeChange(item.id)}
           >
+            {item.id === "bar" ? (
+              <ChartColumn size={13} />
+            ) : item.id === "pie" ? (
+              <PieChartIcon size={13} />
+            ) : (
+              <BarChart2 size={13} />
+            )}
             {item.label}
           </button>
         ))}

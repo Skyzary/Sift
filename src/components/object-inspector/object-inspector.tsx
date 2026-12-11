@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import type {
   ObjectInstance,
   ObjectTypeMeta,
@@ -295,6 +296,7 @@ function ObjectInspectorBody({
             disabled={searchAroundLoading}
             onClick={runSearchAround}
           >
+            <Search size={13} />
             {searchAroundLoading ? "Поиск..." : "Найти связи"}
           </button>
 

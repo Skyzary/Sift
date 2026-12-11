@@ -13,9 +13,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-2-5) var(--space-4);
+  gap: var(--space-4);
+  height: 52px;
+  flex-shrink: 0;
+  padding: 0 var(--space-4);
   background: var(--color-bg-surface);
-  border-bottom: var(--border-width-thin) solid var(--color-border-default);
+  border-bottom: var(--border-width-thin) solid var(--color-border-subtle);
 }
 
 .brandGroup {
@@ -25,91 +28,136 @@
 }
 
 .brand {
-  font-size: var(--font-size-lg);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
-  letter-spacing: var(--tracking-tight);
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+
+.brandMark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--color-accent), #0ea5e9);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  box-shadow: 0 2px 8px var(--color-accent-ring);
 }
 
 .viewSwitcher {
   display: inline-flex;
-  border-radius: var(--radius-sm);
-  border: var(--border-width-thin) solid var(--color-border-default);
-  overflow: hidden;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: var(--border-width-thin) solid var(--color-border-subtle);
   background: var(--color-bg-canvas);
 }
 
 .viewBtn {
-  padding: var(--space-1) var(--space-3);
+  height: 26px;
+  padding: 0 var(--space-3);
   border: none;
+  border-radius: 7px;
   background: transparent;
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.viewBtn:hover:not(.viewBtnActive) {
+  color: var(--color-text-primary);
 }
 
 .viewBtnActive {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
 }
 
 .secondaryButton {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-1-5) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: var(--border-width-thin) solid var(--color-border-default);
-  background: var(--color-bg-surface);
+  height: 30px;
+  padding: 0 var(--space-2-5);
+  border-radius: 8px;
+  border: var(--border-width-thin) solid transparent;
+  background: transparent;
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .secondaryButton:hover:not(:disabled) {
   background: var(--color-bg-hover);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+}
+
+.secondaryButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .dangerSecondaryButton {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-1-5) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: var(--border-width-thin) solid var(--color-border-default);
-  background: var(--color-bg-surface);
+  height: 30px;
+  padding: 0 var(--space-2-5);
+  border-radius: 8px;
+  border: var(--border-width-thin) solid transparent;
+  background: transparent;
   color: var(--color-danger, #dc2626);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .dangerSecondaryButton:hover:not(:disabled) {
-  background: var(--color-bg-hover);
+  background: var(--color-danger-bg);
   border-color: var(--color-danger, #dc2626);
 }
 
+.dangerSecondaryButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .importButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-1-5) var(--space-3);
+  height: 30px;
+  padding: 0 var(--space-3);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   background: var(--color-accent);
   color: var(--color-on-accent);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
+  box-shadow: 0 1px 4px var(--color-accent-ring);
+  transition: background 0.15s ease, transform 0.1s ease;
 }
 
 .importButton:hover:not(:disabled) {
   background: var(--color-accent-hover);
+}
+
+.importButton:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
 .importButton:focus-visible {
@@ -141,9 +189,22 @@
   min-height: 0;
 }
 
+.previewResizer {
+  height: 5px;
+  flex-shrink: 0;
+  cursor: row-resize;
+  background: var(--color-border-subtle);
+  transition: background 0.15s ease;
+}
+
+.previewResizer:hover {
+  background: var(--color-accent);
+}
+
 .previewArea {
   height: var(--preview-height);
   min-height: var(--preview-min-height);
+  flex-shrink: 0;
 }
 
 .dialogBackdrop {
