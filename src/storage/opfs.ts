@@ -1,3 +1,9 @@
+export interface OpfsFileEntry {
+  name: string;
+  size: number;
+  lastModified: number;
+}
+
 export default class OPFSStorage {
   private rootPromise: Promise<FileSystemDirectoryHandle>;
 
@@ -73,6 +79,23 @@ export default class OPFSStorage {
       }
     }
     return files;
+  }
+
+  async listFileEntries(): Promise<OpfsFileEntry[]> {
+    const root = await this.rootPromise;
+    const entries: OpfsFileEntry[] = [];
+    for await (const [name, handle] of root.entries()) {
+      if (handle.kind === "file") {
+        const file = await (handle as FileSystemFileHandle).getFile();
+        entries.push({
+          name,
+          size: file.size,
+          lastModified: file.lastModified,
+        });
+      }
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    return entries;
   }
 
   async exists(fileName: string): Promise<boolean> {
