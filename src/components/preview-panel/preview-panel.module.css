@@ -94,9 +94,16 @@
   align-items: center;
 }
 
+.searchIcon {
+  position: absolute;
+  left: 8px;
+  color: var(--color-text-subtle);
+  pointer-events: none;
+}
+
 .searchInput {
   width: 170px;
-  padding: var(--space-0-5) 22px var(--space-0-5) var(--space-2);
+  padding: var(--space-0-5) 22px var(--space-0-5) 26px;
   border: var(--border-width-thin) solid var(--color-border-default);
   border-radius: var(--radius-sm);
   background: var(--color-bg-surface);
@@ -132,7 +139,7 @@
 }
 
 .highlight {
-  background: #fef08a;
+  background: var(--color-highlight-bg);
   color: var(--color-text-primary);
   border-radius: 2px;
   padding: 0 1px;
@@ -246,6 +253,35 @@
   text-overflow: ellipsis;
 }
 
+.tdEdited {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.tdEditing {
+  position: relative;
+}
+
+.cellPlaceholder {
+  visibility: hidden;
+}
+
+.cellInput {
+  position: absolute;
+  inset: 2px 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 4px);
+  min-width: 0;
+  padding: 0 6px;
+  border: var(--border-width-thin) solid var(--color-accent);
+  border-radius: 4px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+  font-family: var(--font-sans);
+  outline: none;
+  box-shadow: var(--shadow-focus-accent);
+}
+
 .tr:hover {
   background: var(--color-bg-hover);
 }
@@ -260,4 +296,12 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   text-align: center;
+}
+
+.panelFullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  height: 100vh;
+  border-top: 0;
 }
