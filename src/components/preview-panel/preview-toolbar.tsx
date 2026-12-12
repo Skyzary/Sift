@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { ExpandableSearch } from "@/components/expandable-search/expandable-search";
 import type { ExportFormat } from "@/services/export-service";
+import { PreviewExportMenu } from "./preview-export-menu";
 import styles from "./preview-panel.module.css";
 
 interface PreviewToolbarProps {
@@ -152,23 +153,11 @@ export function PreviewToolbar({
           </button>
         )}
 
-        <select
-          className={styles.exportSelect}
-          value=""
+        <PreviewExportMenu
+          isExporting={isExporting}
           disabled={isExporting || isLoadingPreview || Boolean(error)}
-          aria-label="Экспорт результата"
-          onChange={(e) => {
-            const fmt = e.target.value as ExportFormat | "";
-            if (fmt) onExport(fmt);
-          }}
-        >
-          <option value="">{isExporting ? "Экспорт..." : "Экспорт ▾"}</option>
-          <option value="csv">CSV (.csv)</option>
-          <option value="parquet">Parquet (.parquet)</option>
-          <option value="json">JSON (.json)</option>
-          <option value="xlsx">Excel (.xlsx)</option>
-          <option value="duckdb">DuckDB (.duckdb)</option>
-        </select>
+          onExport={onExport}
+        />
 
         <button
           type="button"
