@@ -37,6 +37,7 @@
 .rowCount {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -48,32 +49,50 @@
 
 .outputSwitch {
   display: inline-flex;
-  border-radius: var(--radius-sm);
-  border: var(--border-width-thin) solid var(--color-border-default);
-  overflow: hidden;
-  background: var(--color-bg-surface);
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  border: var(--border-width-thin) solid var(--color-border-subtle);
+  background: var(--color-bg-canvas);
 }
 
 .toggleBtn {
-  padding: var(--space-0-5) var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-2-5);
   border: var(--border-width-thin) solid var(--color-border-default);
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
   background: var(--color-bg-surface);
   color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .outputSwitch .toggleBtn {
+  height: 22px;
   border: none;
-  border-radius: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.outputSwitch .toggleBtn:hover:not(.toggleBtnActive) {
+  color: var(--color-text-primary);
 }
 
 .toggleBtnActive {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-bg-elevated);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.outputSwitch .toggleBtnActive {
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
 }
 
 .exportSelect {
@@ -86,6 +105,101 @@
   font-weight: var(--font-weight-medium);
   font-family: var(--font-sans);
   cursor: pointer;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: var(--border-width-thin) solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.iconBtn:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.menuWrapper {
+  position: relative;
+}
+
+@keyframes previewMenuReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dropdownMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 176px;
+  max-width: calc(100vw - 16px);
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: var(--border-width-thin) solid var(--color-border-default);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top right;
+  animation: previewMenuReveal 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropdownMenu {
+    animation: none;
+  }
+}
+
+.dropdownItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.dropdownItem:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.dropdownItem:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dropdownDivider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--color-border-subtle);
 }
 
 .searchBox {
@@ -161,9 +275,14 @@
 }
 
 .status {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: var(--space-4);
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+  text-align: center;
 }
 
 .error {
@@ -182,6 +301,7 @@
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .th {

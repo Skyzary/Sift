@@ -252,7 +252,7 @@ export function PreviewPanel() {
                       onClick={(e) =>
                         handleSortClick(col.column_name, e.shiftKey)
                       }
-                      title="Клик — сортировка, Shift+клик — добавить уровень сортировки"
+                      title="Клик: сортировка. Shift+клик: добавить уровень."
                     >
                       <div className={styles.thHeader}>
                         <span className={styles.colName}>{col.column_name}</span>

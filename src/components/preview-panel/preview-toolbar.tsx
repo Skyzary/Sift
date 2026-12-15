@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  Code2,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -59,6 +58,7 @@ export function PreviewToolbar({
   onToggleFullscreen,
 }: PreviewToolbarProps) {
   const hasMultipleOutputs = outputs.length > 1;
+  const exportDisabled = isExporting || isLoadingPreview || Boolean(error);
 
   return (
     <div className={styles.toolbar}>
@@ -67,10 +67,10 @@ export function PreviewToolbar({
         {!error && (
           <span className={styles.rowCount}>
             {isLoadingPreview
-              ? "Загрузка..."
+              ? "Загрузка…"
               : searchQuery.trim()
-                ? `Строк: ${totalRows} / ${unfilteredRowsCount}`
-                : `Строк: ${totalRows}`}
+                ? `${totalRows} / ${unfilteredRowsCount}`
+                : `${totalRows} строк`}
           </span>
         )}
       </div>
@@ -101,19 +101,19 @@ export function PreviewToolbar({
             value={searchQuery}
             onChange={onSearchChange}
             placeholder="Поиск по таблице..."
-            width={175}
+            width={165}
           />
         )}
 
         {viewMode === "table" && sortRulesCount > 0 && (
           <button
             type="button"
-            className={styles.toggleBtn}
+            className={styles.iconBtn}
             onClick={onClearSort}
-            title="Сбросить сортировку таблицы"
+            title={`Сбросить сортировку (${sortRulesCount})`}
+            aria-label={`Сбросить сортировку (${sortRulesCount})`}
           >
-            <RotateCcw size={12} />
-            Сбросить сортировку ({sortRulesCount})
+            <RotateCcw size={13} />
           </button>
         )}
 
@@ -140,35 +140,25 @@ export function PreviewToolbar({
           </button>
         </div>
 
-        {previewSql && (
-          <button
-            type="button"
-            className={`${styles.toggleBtn} ${
-              showSql ? styles.toggleBtnActive : ""
-            }`}
-            onClick={onToggleSql}
-          >
-            <Code2 size={13} />
-            SQL
-          </button>
-        )}
-
         <PreviewExportMenu
           isExporting={isExporting}
-          disabled={isExporting || isLoadingPreview || Boolean(error)}
+          exportDisabled={exportDisabled}
           onExport={onExport}
+          previewSql={previewSql}
+          showSql={showSql}
+          onToggleSql={onToggleSql}
         />
 
         <button
           type="button"
-          className={`${styles.toggleBtn} ${
+          className={`${styles.iconBtn} ${
             isFullscreen ? styles.toggleBtnActive : ""
           }`}
           onClick={onToggleFullscreen}
-          title={isFullscreen ? "Свернуть" : "Открыть на весь экран"}
+          title={isFullscreen ? "Свернуть" : "На весь экран"}
+          aria-label={isFullscreen ? "Свернуть" : "На весь экран"}
         >
-          {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-          {isFullscreen ? "Свернуть" : "На весь экран"}
+          {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>
       </div>
     </div>

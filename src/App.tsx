@@ -7,14 +7,18 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
+  ChevronDown,
   Download,
   FilePlus2,
+  FolderKanban,
   FolderOpen,
   HardDrive,
   LayoutGrid,
+  Moon,
   Network,
   Redo2,
   Save,
+  Sun,
   Trash2,
   Undo2,
   Upload,
@@ -51,6 +55,8 @@ function OntologyExportButton() {
 export function App() {
   const activeView = useUiStore((s) => s.activeView);
   const setActiveView = useUiStore((s) => s.setActiveView);
+  const theme = useUiStore((s) => s.theme);
+  const toggleTheme = useUiStore((s) => s.toggleTheme);
 
   const importSourceFile = usePipelineStore((s) => s.importSourceFile);
   const restoreProject = usePipelineStore((s) => s.restoreProject);
@@ -67,6 +73,8 @@ export function App() {
   const hasRestoredRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectInputRef = useRef<HTMLInputElement | null>(null);
+  const projectMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
   const [isNewProjectDialogOpen, setIsNewProjectDialogOpen] = useState(false);
   const [previewHeight, setPreviewHeight] = useState(280);
 
@@ -164,6 +172,31 @@ export function App() {
   };
 
   useEffect(() => {
+    if (!isProjectMenuOpen) {
+      return;
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        projectMenuRef.current &&
+        !projectMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsProjectMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsProjectMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isProjectMenuOpen]);
+
+  useEffect(() => {
     if (!isNewProjectDialogOpen) {
       return;
     }
@@ -256,15 +289,7 @@ export function App() {
               </button>
             </div>
           )}
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            disabled={isResetting}
-            onClick={() => setIsNewProjectDialogOpen(true)}
-          >
-            <FilePlus2 size={14} />
-            {isResetting ? "Очистка…" : "Новый проект"}
-          </button>
+
           {activeView !== "files" && (
             <button
               type="button"
@@ -277,53 +302,102 @@ export function App() {
                   ? autoLayoutPipeline()
                   : autoLayoutOntology()
               }
+              title="Авто-раскладка графа"
             >
               <LayoutGrid size={14} />
-              Авто-раскладка
+              Раскладка
             </button>
           )}
+
+          <div className={styles.menuWrapper} ref={projectMenuRef}>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              aria-haspopup="menu"
+              aria-expanded={isProjectMenuOpen}
+              onClick={() => setIsProjectMenuOpen((v) => !v)}
+            >
+              <FolderKanban size={14} />
+              Проект
+              <ChevronDown size={13} />
+            </button>
+            {isProjectMenuOpen && (
+              <div className={styles.dropdownMenu} role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.dropdownItem}
+                  disabled={isResetting}
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    setIsNewProjectDialogOpen(true);
+                  }}
+                >
+                  <FilePlus2 size={14} />
+                  {isResetting ? "Очистка…" : "Новый проект"}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.dropdownItem}
+                  disabled={isResetting}
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    exportProjectFile();
+                  }}
+                >
+                  <Save size={14} />
+                  Сохранить (.json)
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.dropdownItem}
+                  disabled={isResetting}
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    projectInputRef.current?.click();
+                  }}
+                >
+                  <FolderOpen size={14} />
+                  Открыть (.json)
+                </button>
+                {activeView === "ontology" && (
+                  <>
+                    <div className={styles.dropdownDivider} />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.dropdownItemDanger}
+                      disabled={!hasOntologyGraphContent}
+                      onClick={() => {
+                        setIsProjectMenuOpen(false);
+                        clearOntologyGraph();
+                      }}
+                    >
+                      <Trash2 size={14} />
+                      Очистить граф
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <input
+            ref={projectInputRef}
+            type="file"
+            accept=".json"
+            className={styles.fileInput}
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={handleProjectImport}
+          />
+
           {activeView === "ontology" ? (
-            <>
-              <button
-                type="button"
-                className={styles.dangerSecondaryButton}
-                disabled={!hasOntologyGraphContent}
-                onClick={clearOntologyGraph}
-              >
-                <Trash2 size={14} />
-                Очистить граф
-              </button>
-              <OntologyExportButton />
-            </>
+            <OntologyExportButton />
           ) : (
             <>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                disabled={isResetting}
-                onClick={exportProjectFile}
-              >
-                <Save size={14} />
-                Сохранить (.json)
-              </button>
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                disabled={isResetting}
-                onClick={() => projectInputRef.current?.click()}
-              >
-                <FolderOpen size={14} />
-                Открыть (.json)
-              </button>
-              <input
-                ref={projectInputRef}
-                type="file"
-                accept=".json"
-                className={styles.fileInput}
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={handleProjectImport}
-              />
               <button
                 type="button"
                 className={styles.importButton}
@@ -331,7 +405,7 @@ export function App() {
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload size={14} />
-                Импорт данных
+                Импорт
               </button>
               <input
                 ref={fileInputRef}
@@ -345,6 +419,24 @@ export function App() {
               />
             </>
           )}
+
+          <button
+            type="button"
+            className={styles.themeButton}
+            onClick={toggleTheme}
+            title={
+              theme === "dark"
+                ? "Переключить на светлую тему"
+                : "Переключить на тёмную тему"
+            }
+            aria-label={
+              theme === "dark"
+                ? "Переключить на светлую тему"
+                : "Переключить на тёмную тему"
+            }
+          >
+            {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
         </div>
       </header>
 

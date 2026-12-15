@@ -33,12 +33,20 @@
 .input {
   width: 100%;
   padding: var(--space-2) var(--space-2-5);
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   border: var(--border-width-thin) solid var(--color-border-default);
   background: var(--color-bg-canvas);
   color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   font-family: var(--font-sans);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.select:focus-visible,
+.input:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-focus-accent);
 }
 
 .results {
@@ -57,12 +65,13 @@
   gap: 3px;
   width: 100%;
   padding: var(--space-2-5) var(--space-3);
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   border: var(--border-width-thin) solid transparent;
   background: transparent;
   text-align: left;
   cursor: pointer;
   color: var(--color-text-primary);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .resultItem:hover {
@@ -98,13 +107,24 @@
 }
 
 .errorClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
   background: transparent;
   border: none;
   color: var(--color-danger);
   cursor: pointer;
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   line-height: 1;
-  padding: 0 var(--space-1);
+  padding: 0;
+  transition: background 0.15s ease;
+}
+
+.errorClose:hover {
+  background: var(--color-danger-bg);
 }
 
 .empty {
