@@ -4,10 +4,14 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "pnpm run build:dsl",
     "dev": "vite",
+    "prebuild": "pnpm run build:dsl",
     "build": "tsc -b && vite build",
+    "build:dsl": "peggy --format es -o src/dsl/parser/generated-parser.js src/dsl/parser/grammar/program.peggy src/dsl/parser/grammar/edges.peggy src/dsl/parser/grammar/basic-nodes.peggy src/dsl/parser/grammar/combine-nodes.peggy src/dsl/parser/grammar/advanced-nodes.peggy src/dsl/parser/grammar/ontology-nodes.peggy src/dsl/parser/grammar/custom-nodes.peggy src/dsl/parser/grammar/primitives.peggy",
     "lint": "eslint .",
     "preview": "vite preview",
+    "pretest": "pnpm run build:dsl",
     "test": "vitest run"
   },
   "dependencies": {
@@ -36,6 +40,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
+    "peggy": "^5.1.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.73.0",
     "vite": "^8.4.0",
