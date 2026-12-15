@@ -150,6 +150,7 @@ export function useOpfsFileActions({
               a.localeCompare(b),
             ),
             fileFolderMap: nextMap,
+            folderColorMap: prev.folderColorMap,
           };
         });
         await refresh();

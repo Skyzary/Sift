@@ -217,6 +217,14 @@ export function OpfsExplorer() {
         <OpfsContextMenu
           menu={contextMenu}
           canPaste={actions.clipboard !== null}
+          folderColor={
+            contextMenu.target.kind === "folder"
+              ? (folders.folderState.folderColorMap?.[
+                  contextMenu.target.name
+                ] ?? "")
+              : ""
+          }
+          onSetFolderColor={folders.handleSetFolderColor}
           onClose={() => setContextMenu(null)}
           onRename={(kind, name) => {
             if (kind === "folder") actions.setRenamingFolder(name);

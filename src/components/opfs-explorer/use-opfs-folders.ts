@@ -76,9 +76,12 @@ export function useOpfsFolders(
         for (const [file, folder] of Object.entries(nextMap)) {
           if (folder === folderName) delete nextMap[file];
         }
+        const nextColors = { ...(prev.folderColorMap ?? {}) };
+        delete nextColors[folderName];
         return {
           folders: prev.folders.filter((f) => f !== folderName),
           fileFolderMap: nextMap,
+          folderColorMap: nextColors,
         };
       });
       if (currentFolder === folderName) navigateTo(null);
@@ -101,9 +104,15 @@ export function useOpfsFolders(
         for (const [file, folder] of Object.entries(nextMap)) {
           if (folder === oldName) nextMap[file] = nextName;
         }
+        const nextColors = { ...(prev.folderColorMap ?? {}) };
+        if (nextColors[oldName]) {
+          nextColors[nextName] = nextColors[oldName];
+          delete nextColors[oldName];
+        }
         return {
           folders: prev.folders.map((f) => (f === oldName ? nextName : f)),
           fileFolderMap: nextMap,
+          folderColorMap: nextColors,
         };
       });
       setHistory((prev) =>
@@ -111,6 +120,18 @@ export function useOpfsFolders(
       );
     },
     [folderState.folders, updateFolderState],
+  );
+
+  const handleSetFolderColor = useCallback(
+    (folderName: string, color: string) => {
+      updateFolderState((prev) => {
+        const nextColors = { ...(prev.folderColorMap ?? {}) };
+        if (!color) delete nextColors[folderName];
+        else nextColors[folderName] = color;
+        return { ...prev, folderColorMap: nextColors };
+      });
+    },
+    [updateFolderState],
   );
 
   const handleMoveFile = useCallback(
@@ -189,6 +210,7 @@ export function useOpfsFolders(
     handleCreateFolder,
     handleDeleteFolder,
     handleRenameFolder,
+    handleSetFolderColor,
     handleMoveFile,
     fileCountByFolder,
     sortedFolders,

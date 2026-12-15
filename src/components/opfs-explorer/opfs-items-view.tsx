@@ -157,7 +157,19 @@ export function OpfsItemsView({
                   </button>
                 </div>
                 <div className={styles.tileIcon}>
-                  <Folder size={34} className={styles.iconFolder} />
+                  <Folder
+                    size={34}
+                    className={styles.iconFolder}
+                    style={
+                      folderState.folderColorMap?.[folder]
+                        ? {
+                            color: folderState.folderColorMap[folder],
+                            fill: folderState.folderColorMap[folder],
+                            fillOpacity: 0.22,
+                          }
+                        : undefined
+                    }
+                  />
                 </div>
                 {isRenaming ? (
                   <input
@@ -340,7 +352,19 @@ export function OpfsItemsView({
               >
                 <td className={`${styles.td} ${styles.folderName}`}>
                   <span className={styles.inlineIcon}>
-                    <Folder size={15} className={styles.iconFolder} />
+                    <Folder
+                      size={15}
+                      className={styles.iconFolder}
+                      style={
+                        folderState.folderColorMap?.[folder]
+                          ? {
+                              color: folderState.folderColorMap[folder],
+                              fill: folderState.folderColorMap[folder],
+                              fillOpacity: 0.22,
+                            }
+                          : undefined
+                      }
+                    />
                     {isRenaming ? (
                       <input
                         type="text"

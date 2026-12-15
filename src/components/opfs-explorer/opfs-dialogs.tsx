@@ -32,9 +32,21 @@ export interface OpfsPropertiesInfo {
   inPipeline?: boolean;
 }
 
+const FOLDER_COLORS = [
+  { value: "", label: "По умолчанию" },
+  { value: "#38bdf8", label: "Голубой" },
+  { value: "#8b5cf6", label: "Фиолетовый" },
+  { value: "#10b981", label: "Изумрудный" },
+  { value: "#f59e0b", label: "Янтарный" },
+  { value: "#ec4899", label: "Розовый" },
+  { value: "#ef4444", label: "Красный" },
+] as const;
+
 export function OpfsContextMenu({
   menu,
   canPaste,
+  folderColor,
+  onSetFolderColor,
   onClose,
   onRename,
   onCopy,
@@ -46,6 +58,8 @@ export function OpfsContextMenu({
 }: {
   menu: OpfsContextMenuState;
   canPaste: boolean;
+  folderColor?: string;
+  onSetFolderColor?: (folderName: string, color: string) => void;
   onClose: () => void;
   onRename: (kind: "file" | "folder", name: string) => void;
   onCopy: (kind: "file" | "folder", name: string) => void;
@@ -128,6 +142,36 @@ export function OpfsContextMenu({
           <Download size={13} />
           Скачать
         </button>
+      )}
+
+      {target.kind === "folder" && onSetFolderColor && (
+        <>
+          <div className={styles.contextDivider} />
+          <div
+            className={styles.contextColorRow}
+            role="group"
+            aria-label="Цвет папки"
+          >
+            {FOLDER_COLORS.map((c) => (
+              <button
+                key={c.value || "default"}
+                type="button"
+                className={`${styles.contextColorDot} ${
+                  (folderColor ?? "") === c.value
+                    ? styles.contextColorDotActive
+                    : ""
+                } ${!c.value ? styles.contextColorDotDefault : ""}`}
+                style={c.value ? { backgroundColor: c.value } : undefined}
+                title={c.label}
+                aria-label={c.label}
+                onClick={() => {
+                  onSetFolderColor(target.name, c.value);
+                  onClose();
+                }}
+              />
+            ))}
+          </div>
+        </>
       )}
 
       {target.kind !== "empty" && (
