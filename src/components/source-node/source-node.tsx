@@ -15,8 +15,13 @@ function SourceNodeComponent({ id, data, selected }: NodeProps<PipelineNode>) {
     return null;
   }
 
+  const nodeColor = typeof data.color === "string" ? data.color : undefined;
+
   return (
-    <div className={`${styles.node} ${selected ? styles.selected : ""}`}>
+    <div
+      className={`${styles.node} ${selected ? styles.selected : ""} ${nodeColor ? styles.colored : ""}`}
+      style={nodeColor ? { ["--node-color" as string]: nodeColor } : undefined}
+    >
       <div className={styles.header}>
         <span className={styles.badge} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
           <NodeIcon kind="source" size={12} />

@@ -24,9 +24,13 @@ export function PipelineNode({
   const removeNode = usePipelineStore((s) => s.removeNode);
   const def = getNodeDefinition(data.kind);
   const summary = summarizeNode(data);
+  const nodeColor = typeof data.color === "string" ? data.color : undefined;
 
   return (
-    <div className={`${styles.node} ${selected ? styles.selected : ""}`}>
+    <div
+      className={`${styles.node} ${selected ? styles.selected : ""} ${nodeColor ? styles.colored : ""}`}
+      style={nodeColor ? { ["--node-color" as string]: nodeColor } : undefined}
+    >
       {def.inputs.map((handleId, index) => {
         const top = getHandleTop(index, def.inputs.length);
         return (

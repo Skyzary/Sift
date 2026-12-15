@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -12,12 +13,16 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   useReactFlow,
   type EdgeTypes,
   type IsValidConnection,
+  type Node,
   type NodeMouseHandler,
+  type NodeProps,
   type NodeTypes,
 } from "@xyflow/react";
+import { X } from "lucide-react";
 import "@xyflow/react/dist/style.css";
 import ContextMenu from "@/components/context-menu/context-menu";
 import PipelineNodeCard from "@/components/pipeline-node/pipeline-node";
@@ -39,12 +44,77 @@ const isSupportedFile = (fileName: string): boolean => {
   return SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
 };
 
-const nodeTypes: NodeTypes = Object.fromEntries(
-  getAllNodeDefinitions().map((def) => [
-    def.kind,
-    def.kind === "source" ? SourceNode : PipelineNodeCard,
-  ]),
-) as NodeTypes;
+const GROUP_COLORS = [
+  "#38bdf8",
+  "#8b5cf6",
+  "#10b981",
+  "#f59e0b",
+  "#ec4899",
+  "#ef4444",
+] as const;
+
+type GroupFrameNodeData = {
+  label: string;
+  groupId: string;
+  color: string;
+};
+
+function GroupFrameNode({ data }: NodeProps<Node<GroupFrameNodeData>>) {
+  const removeGroup = usePipelineStore((s) => s.removeGroup);
+  const setGroupColor = usePipelineStore((s) => s.setGroupColor);
+  return (
+    <div
+      className={styles.groupFrame}
+      style={{ ["--group-color" as string]: data.color }}
+    >
+      <div className={styles.groupHeader}>
+        <span className={styles.groupLabel}>{data.label}</span>
+        <div className={styles.groupControls}>
+          <div className={styles.groupColors} role="group" aria-label="Цвет группы">
+            {GROUP_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`${styles.colorDot} ${
+                  data.color === c ? styles.colorDotActive : ""
+                }`}
+                style={{ backgroundColor: c }}
+                title="Выбрать цвет группы"
+                aria-label={`Цвет ${c}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setGroupColor(data.groupId, c);
+                }}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            className={styles.groupCloseBtn}
+            title="Разгруппировать"
+            aria-label="Разгруппировать"
+            onClick={(e) => {
+              e.stopPropagation();
+              removeGroup(data.groupId);
+            }}
+          >
+            <X size={12} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const nodeTypes: NodeTypes = {
+  ...Object.fromEntries(
+    getAllNodeDefinitions().map((def) => [
+      def.kind,
+      def.kind === "source" ? SourceNode : PipelineNodeCard,
+    ]),
+  ),
+  groupFrame: GroupFrameNode,
+} as NodeTypes;
 
 const edgeTypes: EdgeTypes = {
   default: SignalEdge,
@@ -60,6 +130,7 @@ interface MenuState {
   y: number;
   flowPosition: { x: number; y: number };
   sourceNodeId?: string;
+  selectedNodeIds: string[];
 }
 
 interface PipelineCanvasProps {
@@ -71,6 +142,14 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const nodes = usePipelineStore((s) => s.nodes);
   const edges = usePipelineStore((s) => s.edges);
+  const groups = usePipelineStore((s) => s.groups);
+  const nodeClipboard = usePipelineStore((s) => s.nodeClipboard);
+  const copyNodes = usePipelineStore((s) => s.copyNodes);
+  const cutNodes = usePipelineStore((s) => s.cutNodes);
+  const pasteNodes = usePipelineStore((s) => s.pasteNodes);
+  const createGroup = usePipelineStore((s) => s.createGroup);
+  const addNodeToGroup = usePipelineStore((s) => s.addNodeToGroup);
+  const removeGroup = usePipelineStore((s) => s.removeGroup);
   const isRestoring = usePipelineStore((s) => s.isRestoring);
   const layoutVersion = usePipelineStore((s) => s.layoutVersion);
   const onNodesChange = usePipelineStore((s) => s.onNodesChange);
@@ -84,7 +163,11 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
   const wasRestoringRef = useRef(false);
 
   const openMenu = useCallback(
-    (event: MouseEvent | ReactMouseEvent, sourceNodeId?: string) => {
+    (
+      event: MouseEvent | ReactMouseEvent,
+      sourceNodeId?: string,
+      explicitSelectedIds?: string[],
+    ) => {
       event.preventDefault();
       const bounds = wrapperRef.current?.getBoundingClientRect();
       const rawX = bounds ? event.clientX - bounds.left : event.clientX;
@@ -101,7 +184,19 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
         x: event.clientX,
         y: event.clientY,
       });
-      setMenu({ x, y, flowPosition, sourceNodeId });
+      const currentSelectedIds =
+        explicitSelectedIds ??
+        usePipelineStore
+          .getState()
+          .nodes.filter((n) => n.selected)
+          .map((n) => n.id);
+      setMenu({
+        x,
+        y,
+        flowPosition,
+        sourceNodeId,
+        selectedNodeIds: currentSelectedIds,
+      });
     },
     [screenToFlowPosition],
   );
@@ -228,6 +323,76 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
     void selectNode(null);
   }, [selectNode]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!(e.metaKey || e.ctrlKey)) return;
+
+      const selectedIds = nodes.filter((n) => n.selected).map((n) => n.id);
+      const key = e.key.toLowerCase();
+      if (key === "c" && selectedIds.length > 0) {
+        e.preventDefault();
+        copyNodes(selectedIds);
+      } else if (key === "x" && selectedIds.length > 0) {
+        e.preventDefault();
+        cutNodes(selectedIds);
+      } else if (key === "v" && nodeClipboard) {
+        e.preventDefault();
+        pasteNodes();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [nodes, nodeClipboard, copyNodes, cutNodes, pasteNodes]);
+
+  const flowNodes = useMemo(() => {
+    const groupNodes: Node[] = [];
+    for (const group of groups) {
+      const members = nodes.filter((n) => group.nodeIds.includes(n.id));
+      if (members.length === 0) continue;
+      const minX = Math.min(...members.map((n) => n.position.x));
+      const minY = Math.min(...members.map((n) => n.position.y));
+      const maxX = Math.max(
+        ...members.map((n) => n.position.x + (n.measured?.width ?? 220)),
+      );
+      const maxY = Math.max(
+        ...members.map((n) => n.position.y + (n.measured?.height ?? 86)),
+      );
+      const padX = 24;
+      const padTop = 38;
+      const padBottom = 22;
+      const width = maxX - minX + padX * 2;
+      const height = maxY - minY + padTop + padBottom;
+      groupNodes.push({
+        id: group.id,
+        type: "groupFrame",
+        position: { x: minX - padX, y: minY - padTop },
+        data: { label: group.label, groupId: group.id, color: group.color },
+        draggable: false,
+        selectable: false,
+        zIndex: 0,
+        width,
+        height,
+        style: {
+          width,
+          height,
+          pointerEvents: "none",
+        },
+      });
+    }
+    const elevatedNodes = nodes.map((n) => ({ ...n, zIndex: 1 }));
+    return [...groupNodes, ...elevatedNodes];
+  }, [groups, nodes]);
+
   return (
     <div
       ref={wrapperRef}
@@ -236,10 +401,15 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
       onDrop={handleDrop}
     >
       <ReactFlow
-        nodes={nodes}
+        nodes={flowNodes as PipelineNode[]}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        selectionOnDrag
+        panOnScroll
+        panOnDrag={[1, 2]}
+        selectionMode={SelectionMode.Partial}
+        multiSelectionKeyCode={["Shift", "Meta", "Control"]}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
@@ -249,6 +419,13 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
         onMoveStart={() => setMenu(null)}
         onNodeDragStart={() => setMenu(null)}
         onPaneContextMenu={(event) => openMenu(event)}
+        onSelectionContextMenu={(event, selectedNodes) =>
+          openMenu(
+            event,
+            selectedNodes[0]?.id,
+            selectedNodes.map((n) => n.id),
+          )
+        }
         onNodeContextMenu={(event, node: PipelineNode) =>
           openMenu(event, node.id)
         }
@@ -264,6 +441,57 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
           x={menu.x}
           y={menu.y}
           sourceNodeId={menu.sourceNodeId}
+          canPaste={nodeClipboard !== null}
+          canGroup={
+            Boolean(menu.sourceNodeId) || menu.selectedNodeIds.length >= 2
+          }
+          activeGroupId={
+            menu.sourceNodeId
+              ? (groups.find((g) => g.nodeIds.includes(menu.sourceNodeId!))
+                  ?.id ?? null)
+              : null
+          }
+          availableGroups={
+            menu.sourceNodeId
+              ? groups
+                  .filter((g) => !g.nodeIds.includes(menu.sourceNodeId!))
+                  .map((g) => ({ id: g.id, label: g.label }))
+              : []
+          }
+          onAddToGroup={(groupId) => {
+            if (menu.sourceNodeId) {
+              addNodeToGroup(groupId, menu.sourceNodeId);
+            }
+          }}
+          onCopy={() => {
+            const targetIds =
+              menu.selectedNodeIds.length > 0
+                ? menu.selectedNodeIds
+                : menu.sourceNodeId
+                  ? [menu.sourceNodeId]
+                  : [];
+            copyNodes(targetIds);
+          }}
+          onCut={() => {
+            const targetIds =
+              menu.selectedNodeIds.length > 0
+                ? menu.selectedNodeIds
+                : menu.sourceNodeId
+                  ? [menu.sourceNodeId]
+                  : [];
+            cutNodes(targetIds);
+          }}
+          onPaste={() => pasteNodes(menu.flowPosition)}
+          onGroup={() => {
+            const targetIds =
+              menu.selectedNodeIds.length >= 2
+                ? menu.selectedNodeIds
+                : menu.sourceNodeId
+                  ? [menu.sourceNodeId]
+                  : [];
+            createGroup(targetIds);
+          }}
+          onUngroup={removeGroup}
           onSelect={(kind) =>
             void addTransformNode(
               kind,

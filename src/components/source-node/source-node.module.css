@@ -41,7 +41,9 @@
 }
 
 .removeButton:hover {
-  color: var(--color-text-primary);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-radius: 4px;
 }
 
 .label {
@@ -58,4 +60,17 @@
   height: var(--handle-size);
   background: var(--color-accent);
   border: var(--border-width-thick) solid var(--color-bg-elevated);
+}
+
+.colored {
+  border-color: var(--node-color);
+  background: color-mix(in srgb, var(--node-color) 12%, var(--color-bg-elevated));
+}
+
+.colored .badge {
+  color: var(--node-color);
+}
+
+.colored .handle {
+  background: var(--node-color);
 }
