@@ -60,5 +60,7 @@
 }
 
 .clear:hover {
-  color: var(--color-text-primary);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-radius: 4px;
 }

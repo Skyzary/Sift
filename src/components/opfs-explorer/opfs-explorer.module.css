@@ -614,18 +614,33 @@
   opacity: 0.5;
 }
 
+@keyframes materializeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .contextMenu {
   position: fixed;
   z-index: 1200;
-  min-width: 170px;
-  padding: 4px;
-  border-radius: var(--radius-md);
+  min-width: 176px;
+  padding: 5px;
+  border-radius: 10px;
   border: var(--border-width-thin) solid var(--color-border-default);
-  background: var(--color-bg-elevated);
-  box-shadow: var(--shadow-menu);
+  background: var(--material-popover);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--shadow-menu), inset 0 1px 0 var(--material-edge);
   display: flex;
   flex-direction: column;
   gap: 2px;
+  transform-origin: top left;
+  animation: materializeIn 160ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 .contextItem {
@@ -672,11 +687,14 @@
 .modalCard {
   width: 390px;
   max-width: 92vw;
-  border-radius: 12px;
+  border-radius: 14px;
   border: var(--border-width-thin) solid var(--color-border-default);
-  background: var(--color-bg-surface);
-  box-shadow: var(--shadow-menu);
+  background: var(--material-popover);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--shadow-menu), inset 0 1px 0 var(--material-edge);
   overflow: hidden;
+  animation: materializeIn 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 .modalHeader {
@@ -748,8 +766,8 @@
 }
 
 .modalCloseBtn:hover {
-  background: var(--color-bg-hover);
-  color: var(--color-text-primary);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 .propGrid {
@@ -835,7 +853,9 @@
 }
 
 .searchClear:hover {
-  color: var(--color-text-primary);
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-radius: 4px;
 }
 
 .previewTitle {
@@ -898,13 +918,17 @@
   top: calc(100% + 6px);
   right: 0;
   z-index: 1200;
-  min-width: 170px;
-  padding: 4px;
-  border-radius: var(--radius-md);
+  min-width: 176px;
+  padding: 5px;
+  border-radius: 10px;
   border: var(--border-width-thin) solid var(--color-border-default);
-  background: var(--color-bg-elevated);
-  box-shadow: var(--shadow-menu);
+  background: var(--material-popover);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--shadow-menu), inset 0 1px 0 var(--material-edge);
   display: flex;
   flex-direction: column;
   gap: 2px;
+  transform-origin: top right;
+  animation: materializeIn 160ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
