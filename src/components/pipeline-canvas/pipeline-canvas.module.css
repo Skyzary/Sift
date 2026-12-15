@@ -1,0 +1,113 @@
+.wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--color-bg-canvas);
+}
+
+.dropHint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  text-align: center;
+  padding: var(--space-4);
+  pointer-events: none;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-md);
+  font-family: var(--font-sans);
+}
+
+.dropHintText {
+  margin: 0;
+}
+
+.dropHintButton {
+  pointer-events: auto;
+  padding: var(--space-1-5) var(--space-3-5);
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.dropHintButton:hover {
+  background: var(--color-accent-hover);
+}
+
+.groupFrame {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  border: 1.5px dashed var(--group-color, var(--color-accent));
+  background: color-mix(in srgb, var(--group-color, var(--color-accent)) 12%, transparent);
+  position: relative;
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  pointer-events: auto;
+}
+
+.groupLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--group-color, var(--color-accent-text));
+}
+
+.groupControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.groupColors {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.colorDot {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+}
+
+.colorDot:hover {
+  transform: scale(1.18);
+}
+
+.colorDotActive {
+  border-color: var(--color-text-primary);
+  box-shadow: 0 0 0 1px var(--color-bg-surface);
+}
+
+.groupCloseBtn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  justify-content: center;
+}
+
+.groupCloseBtn:hover {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}

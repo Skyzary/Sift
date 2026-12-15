@@ -1,0 +1,461 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+}
+
+.header {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  height: 52px;
+  flex-shrink: 0;
+  padding: 0 var(--space-4);
+  background: var(--material-chrome);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: var(--border-width-thin) solid var(--color-border-subtle);
+  box-shadow: inset 0 -1px 0 var(--material-edge);
+}
+
+.brandGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+
+.brandMark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--color-accent), #0ea5e9);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  box-shadow: 0 2px 8px var(--color-accent-ring);
+}
+
+.viewSwitcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: var(--border-width-thin) solid var(--color-border-subtle);
+  background: var(--color-bg-canvas);
+}
+
+.viewBtn {
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.viewBtn:hover:not(.viewBtnActive) {
+  color: var(--color-text-primary);
+}
+
+.viewBtnActive {
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.historyGroup {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 2px;
+  margin-right: var(--space-1);
+  border-radius: 9px;
+  border: var(--border-width-thin) solid var(--color-border-default);
+  background: var(--color-bg-elevated);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.historyButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.1s ease;
+}
+
+.historyButton:hover:not(:disabled) {
+  background: var(--color-accent-subtle, rgba(56, 189, 248, 0.16));
+  color: var(--color-accent);
+}
+
+.historyButton:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.historyButton:disabled {
+  color: var(--color-text-muted);
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.historyDivider {
+  width: 1px;
+  height: 14px;
+  margin: 0 1px;
+  background: var(--color-border-subtle);
+}
+
+.menuWrapper {
+  position: relative;
+}
+
+@keyframes menuReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dialogBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialogCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dropdownMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 100;
+  min-width: 188px;
+  max-width: calc(100vw - 16px);
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 11px;
+  border: var(--border-width-thin) solid var(--color-border-default);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top right;
+  animation: menuReveal 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dropdownItem,
+.dropdownItemDanger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.dropdownItem {
+  color: var(--color-text-primary);
+}
+
+.dropdownItem:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.dropdownItemDanger {
+  color: var(--color-danger);
+}
+
+.dropdownItemDanger:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+}
+
+.dropdownItem:disabled,
+.dropdownItemDanger:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dropdownDivider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--color-border-subtle);
+}
+
+.themeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: var(--border-width-thin) solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.themeButton:hover {
+  background: var(--color-bg-hover);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+}
+
+.secondaryButton {
+  height: 30px;
+  padding: 0 var(--space-2-5);
+  border-radius: 8px;
+  border: var(--border-width-thin) solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+}
+
+.secondaryButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dangerSecondaryButton {
+  height: 30px;
+  padding: 0 var(--space-2-5);
+  border-radius: 8px;
+  border: var(--border-width-thin) solid transparent;
+  background: transparent;
+  color: var(--color-danger, #dc2626);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.dangerSecondaryButton:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger, #dc2626);
+}
+
+.dangerSecondaryButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.importButton {
+  height: 30px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: 8px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  box-shadow: 0 1px 4px var(--color-accent-ring);
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.importButton:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.importButton:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.importButton:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.canvasArea {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.previewResizer {
+  height: 5px;
+  flex-shrink: 0;
+  cursor: row-resize;
+  background: var(--color-border-subtle);
+  transition: background 0.15s ease;
+}
+
+.previewResizer:hover {
+  background: var(--color-accent);
+}
+
+.previewArea {
+  height: var(--preview-height);
+  min-height: var(--preview-min-height);
+  flex-shrink: 0;
+}
+
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: dialogBackdropIn 0.16s ease;
+}
+
+.dialogCard {
+  width: min(420px, calc(100vw - 32px));
+  padding: var(--space-4);
+  border-radius: 14px;
+  border: var(--border-width-thin) solid var(--color-border-default);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.32);
+  animation: dialogCardIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropdownMenu,
+  .dialogBackdrop,
+  .dialogCard {
+    animation: none;
+  }
+}
+
+.dialogTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-md, 16px);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.dialogText {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.dangerButton {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1-5) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-danger, #dc2626);
+  color: #ffffff;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.dangerButton:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.secondaryButton:disabled,
+.dangerSecondaryButton:disabled,
+.importButton:disabled,
+.dangerButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

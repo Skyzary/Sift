@@ -1,0 +1,21 @@
+customer_id,full_name,email,city,segment
+C001,Alice Weber,alice@example.com,Berlin,enterprise
+C002,Bob Mueller,bob@example.com,Munich,smb
+C003,Clara Schmidt,clara@example.com,Hamburg,enterprise
+C004,David Fischer,david@example.com,Berlin,startup
+C005,Elena Wagner,elena@example.com,Frankfurt,smb
+C006,Frank Becker,frank@example.com,Cologne,enterprise
+C007,Greta Hoffmann,greta@example.com,Berlin,startup
+C008,Hans Schulz,hans@example.com,Munich,smb
+C009,Iris Koch,iris@example.com,Stuttgart,enterprise
+C010,Jonas Bauer,jonas@example.com,Hamburg,startup
+C011,Katrin Richter,katrin@example.com,Berlin,smb
+C012,Lukas Klein,lukas@example.com,Dusseldorf,enterprise
+C013,Maria Wolf,maria@example.com,Leipzig,startup
+C014,Niklas Schroeder,niklas@example.com,Munich,smb
+C015,Olivia Neumann,olivia@example.com,Berlin,enterprise
+C016,Paul Schwarz,paul@example.com,Frankfurt,startup
+C017,Rosa Zimmermann,rosa@example.com,Cologne,smb
+C018,Stefan Braun,stefan@example.com,Hamburg,enterprise
+C019,Tanja Krueger,tanja@example.com,Berlin,startup
+C020,Uwe Hartmann,uwe@example.com,Munich,smb

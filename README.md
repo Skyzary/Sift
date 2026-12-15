@@ -1,37 +1,32 @@
 # Sift
 
-**Sift** — полностью автономная браузерная no-code/low-code платформа для визуального ETL-моделирования и построения графа Онтологии (100% TypeScript, Local-First).
+Браузерный инструмент для визуального ETL и работы с графом онтологии. Написан на TypeScript и работает целиком на клиенте: запросы исполняются в Web Worker через `@duckdb/duckdb-wasm`, файлы лежат в Origin Private File System (OPFS), состояние проектов и журнал аудита сохраняются в IndexedDB.
 
-Все вычисления выполняются локально в выделенном потоке браузера (Web Worker) на базе WebAssembly-ядра (`@duckdb/duckdb-wasm`), а файлы и состояние проектов хранятся локально в Origin Private File System (OPFS) и IndexedDB. Данные пользователя никогда не покидают браузер.
+## Что умеет
 
-## Ключевые возможности
+Пайплайны собираются как направленный ациклический граф на канвасе (`@xyflow/react`) с проверкой на циклы и типизированными портами. При выборе любой ноды цепочка до неё компилируется в единый SQL-запрос с CTE и выполняется в DuckDB, а результат сразу показывается в панели предпросмотра.
 
-- **Local-First & Zero-Backend:** нулевая сетевая задержка, 100% приватность, отсутствие серверной инфраструктуры.
-- **Визуальный DAG-конструктор:** построение пайплайнов трансформации данных на интерактивном канвасе (`@xyflow/react`) с типизированными портами, топологической сортировкой и обнаружением циклов.
-- **Реактивный проброс схем (Schema Propagation):** каскадный пересчёт типов колонок и `nullable`-флагов, автодополнение и подсветка ошибок типизации в реальном времени.
-- **Компиляция в SQL/CTE и DuckDB-Wasm:** трансляция реляционных операций в единую цепочку CTE и выполнение в Web Worker с мгновенным предпросмотром (`Active Preview`) любой ноды.
-- **Базовые и продвинутые трансформации:** `Source`, `Select / Rename / Drop`, `Cast`, `Filter`, `Formula / Derive`, `Join`, `Union`, `Group By / Aggregate`, `Deduplicate`, `Clean / Impute`, а также оконные функции, `Pivot / Unpivot`, `Fuzzy Match`, `Geo`, `Time Series`, `Custom SQL/TS` и `Data Health Checks` (`Zod`).
-- **Слой Онтологии и Actions:** маппинг плоских датасетов в `Object Types` и `Link Types` (`1:N`, `M:N`), навигация по графу связей (`Ontology Explorer` / «Search Around») и детерминированные `Actions` с журналом аудита.
-- **Импорт и экспорт:** работа с CSV, JSON, Parquet и контейнерами `.duckdb`.
+Доступны ноды: `Source`, `Select`, `Cast`, `Filter`, `Formula`, `Clean`, `Deduplicate`, `Aggregate`, `Join`, `Union`, `Window`, `Pivot`, `Unpivot`, `JSON`, `Time Series`, `Fuzzy Match`, `Geo`, `Custom SQL`, `Custom JS` (выполняется в изолированном Web Worker) и `Health Check` (разделение потока на `valid` и `quarantine`).
 
-## Технологический стек
+Поверх пайплайна можно описать слой онтологии через ноды `Object Type` и `Link Type`. В режиме `Онтология` доступен поиск объектов, просмотр связей («Search Around» с фильтрами и лимитом), редактирование свойств и ручное добавление связей с записью в журнал аудита.
 
-- **Frontend:** React 19, TypeScript, Vite
-- **Канвас и таблицы:** `@xyflow/react`, `@tanstack/react-table`
-- **Состояние и валидация:** `zustand`, `zod`
-- **Вычислительное ядро:** `@duckdb/duckdb-wasm` (Web Worker)
-- **Локальное хранилище:** OPFS (бинарные файлы и кэш датасетов), IndexedDB
+Поддерживаются импорт CSV, JSON, Parquet, сохранение и загрузка проекта в `.json`, а также экспорт результатов нод и модели онтологии в `.duckdb`.
 
-## Быстрый старт
+## Стек
+
+React 19, TypeScript, Vite, `@xyflow/react`, `@tanstack/react-table`, `zustand`, `zod`, `dexie`, `@duckdb/duckdb-wasm`, `vitest`.
+
+## Запуск
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-### Доступные скрипты
+Скрипты:
 
-- `pnpm dev` — запуск dev-сервера Vite
-- `pnpm build` — проверка типов (`tsc -b`) и production-сборка
-- `pnpm lint` — проверка кода ESLint
-- `pnpm preview` — предпросмотр собранного бандла
+- `pnpm dev`: dev-сервер Vite
+- `pnpm build`: проверка типов (`tsc -b`) и production-сборка
+- `pnpm test`: запуск тестов (`vitest`)
+- `pnpm lint`: проверка ESLint
+- `pnpm preview`: предпросмотр собранного бандла

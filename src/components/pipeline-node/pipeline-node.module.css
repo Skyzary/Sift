@@ -1,0 +1,125 @@
+.node {
+  position: relative;
+  padding: var(--space-2-5) var(--space-3-5);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  border: var(--border-width-thin) solid var(--color-border-strong);
+  min-width: var(--node-min-width);
+  box-shadow: var(--shadow-node);
+  font-family: var(--font-sans);
+}
+
+.selected {
+  border: var(--border-width-thick) solid var(--color-accent);
+  box-shadow: var(--shadow-focus-accent);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.badge {
+  font-size: var(--font-size-2xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.removeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 9999px;
+  background: transparent;
+  border: var(--border-width-thin) solid transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+  line-height: 1;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.removeButton:hover {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
+  transform: scale(1.06);
+}
+
+.removeButton:active {
+  transform: scale(0.94);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: var(--node-label-max-width);
+}
+
+.meta {
+  margin-top: var(--space-0-5);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: var(--node-label-max-width);
+}
+
+.handle {
+  width: var(--handle-size);
+  height: var(--handle-size);
+  background: var(--color-accent);
+  border: var(--border-width-thick) solid var(--color-bg-elevated);
+}
+
+.handleLabelLeft,
+.handleLabelRight {
+  position: absolute;
+  transform: translateY(-50%);
+  font-size: 0.625rem;
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  pointer-events: none;
+  background: var(--color-bg-surface);
+  border: var(--border-width-thin) solid var(--color-border-default);
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  box-shadow: var(--shadow-node);
+}
+
+.handleLabelLeft {
+  right: calc(100% + 10px);
+}
+
+.handleLabelRight {
+  left: calc(100% + 10px);
+}
+
+.colored {
+  border-color: var(--node-color);
+  background: color-mix(in srgb, var(--node-color) 12%, var(--color-bg-elevated));
+}
+
+.colored .badge {
+  color: var(--node-color);
+}
+
+.colored .handle {
+  background: var(--node-color);
+}
