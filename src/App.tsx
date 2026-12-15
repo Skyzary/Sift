@@ -13,8 +13,10 @@ import {
   HardDrive,
   LayoutGrid,
   Network,
+  Redo2,
   Save,
   Trash2,
+  Undo2,
   Upload,
   Workflow,
 } from "lucide-react";
@@ -58,6 +60,10 @@ export function App() {
   const isResetting = usePipelineStore((s) => s.isResetting);
   const isPipelineEmpty = usePipelineStore((s) => s.nodes.length === 0);
   const autoLayoutPipeline = usePipelineStore((s) => s.autoLayout);
+  const canUndo = usePipelineStore((s) => s.canUndo);
+  const canRedo = usePipelineStore((s) => s.canRedo);
+  const undo = usePipelineStore((s) => s.undo);
+  const redo = usePipelineStore((s) => s.redo);
   const hasRestoredRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectInputRef = useRef<HTMLInputElement | null>(null);
@@ -225,6 +231,31 @@ export function App() {
         </div>
 
         <div className={styles.actions}>
+          {activeView === "pipeline" && (
+            <div className={styles.historyGroup} role="group" aria-label="История изменений">
+              <button
+                type="button"
+                className={styles.historyButton}
+                disabled={!canUndo}
+                onClick={undo}
+                title="Отменить (⌘Z / Ctrl+Z)"
+                aria-label="Отменить"
+              >
+                <Undo2 size={15} strokeWidth={2.1} />
+              </button>
+              <span className={styles.historyDivider} aria-hidden="true" />
+              <button
+                type="button"
+                className={styles.historyButton}
+                disabled={!canRedo}
+                onClick={redo}
+                title="Повторить (⌘⇧Z / Ctrl+Y)"
+                aria-label="Повторить"
+              >
+                <Redo2 size={15} strokeWidth={2.1} />
+              </button>
+            </div>
+          )}
           <button
             type="button"
             className={styles.secondaryButton}
