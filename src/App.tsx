@@ -1,12 +1,32 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import {
+  Download,
+  FilePlus2,
+  FolderOpen,
+  HardDrive,
+  LayoutGrid,
+  Network,
+  Save,
+  Trash2,
+  Upload,
+  Workflow,
+} from "lucide-react";
 import InspectorPanel from "@/components/inspector-panel/inspector-panel";
 import OntologyExplorer from "@/components/ontology-explorer/ontology-explorer";
+import { OpfsExplorer } from "@/components/opfs-explorer/opfs-explorer";
 import PipelineCanvas from "@/components/pipeline-canvas/pipeline-canvas";
 import PreviewPanel from "@/components/preview-panel/preview-panel";
 import { startAutosave } from "@/store/persistence";
 import { useOntologyStore } from "@/store/use-ontology-store";
 import { usePipelineStore } from "@/store/use-pipeline-store";
-import { useUiStore } from "@/store/use-ui-store";
+import { useUiStore, type AppView } from "@/store/use-ui-store";
 import styles from "./App.module.css";
 
 function OntologyExportButton() {
@@ -20,6 +40,7 @@ function OntologyExportButton() {
       disabled={ontologyLoading}
       onClick={() => void exportOntologyModel()}
     >
+      <Download size={14} />
       Экспорт (.duckdb)
     </button>
   );
@@ -41,6 +62,30 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectInputRef = useRef<HTMLInputElement | null>(null);
   const [isNewProjectDialogOpen, setIsNewProjectDialogOpen] = useState(false);
+  const [previewHeight, setPreviewHeight] = useState(280);
+
+  const handlePreviewResizeStart = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startHeight = previewHeight;
+      const maxHeight = Math.max(240, window.innerHeight - 160);
+
+      const onMouseMove = (moveEvent: MouseEvent) => {
+        const delta = startY - moveEvent.clientY;
+        setPreviewHeight(
+          Math.max(140, Math.min(maxHeight, startHeight + delta)),
+        );
+      };
+      const onMouseUp = () => {
+        window.removeEventListener("mousemove", onMouseMove);
+        window.removeEventListener("mouseup", onMouseUp);
+      };
+      window.addEventListener("mousemove", onMouseMove);
+      window.addEventListener("mouseup", onMouseUp);
+    },
+    [previewHeight],
+  );
 
   const loadOntology = useOntologyStore((s) => s.loadOntology);
   const isOntologyEmpty = useOntologyStore((s) => s.nodes.length === 0);
@@ -72,7 +117,7 @@ export function App() {
       });
   }, [restoreProject]);
 
-  const handleSwitchView = (view: "pipeline" | "ontology") => {
+  const handleSwitchView = (view: AppView) => {
     setActiveView(view);
     if (view === "ontology") {
       void loadOntology();
@@ -129,7 +174,12 @@ export function App() {
     <div className={styles.app}>
       <header className={styles.header}>
         <div className={styles.brandGroup}>
-          <span className={styles.brand}>Sift</span>
+          <div className={styles.brand}>
+            <span className={styles.brandMark} aria-hidden="true">
+              S
+            </span>
+            <span>Sift</span>
+          </div>
           <div
             className={styles.viewSwitcher}
             role="tablist"
@@ -144,6 +194,7 @@ export function App() {
               }`}
               onClick={() => handleSwitchView("pipeline")}
             >
+              <Workflow size={14} />
               Пайплайн
             </button>
             <button
@@ -155,7 +206,20 @@ export function App() {
               }`}
               onClick={() => handleSwitchView("ontology")}
             >
+              <Network size={14} />
               Онтология
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "files"}
+              className={`${styles.viewBtn} ${
+                activeView === "files" ? styles.viewBtnActive : ""
+              }`}
+              onClick={() => handleSwitchView("files")}
+            >
+              <HardDrive size={14} />
+              Файлы
             </button>
           </div>
         </div>
@@ -167,22 +231,26 @@ export function App() {
             disabled={isResetting}
             onClick={() => setIsNewProjectDialogOpen(true)}
           >
+            <FilePlus2 size={14} />
             {isResetting ? "Очистка…" : "Новый проект"}
           </button>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            disabled={
-              activeView === "pipeline" ? isPipelineEmpty : isOntologyEmpty
-            }
-            onClick={() =>
-              activeView === "pipeline"
-                ? autoLayoutPipeline()
-                : autoLayoutOntology()
-            }
-          >
-            Авто-раскладка
-          </button>
+          {activeView !== "files" && (
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={
+                activeView === "pipeline" ? isPipelineEmpty : isOntologyEmpty
+              }
+              onClick={() =>
+                activeView === "pipeline"
+                  ? autoLayoutPipeline()
+                  : autoLayoutOntology()
+              }
+            >
+              <LayoutGrid size={14} />
+              Авто-раскладка
+            </button>
+          )}
           {activeView === "ontology" ? (
             <>
               <button
@@ -191,6 +259,7 @@ export function App() {
                 disabled={!hasOntologyGraphContent}
                 onClick={clearOntologyGraph}
               >
+                <Trash2 size={14} />
                 Очистить граф
               </button>
               <OntologyExportButton />
@@ -203,6 +272,7 @@ export function App() {
                 disabled={isResetting}
                 onClick={exportProjectFile}
               >
+                <Save size={14} />
                 Сохранить (.json)
               </button>
               <button
@@ -211,6 +281,7 @@ export function App() {
                 disabled={isResetting}
                 onClick={() => projectInputRef.current?.click()}
               >
+                <FolderOpen size={14} />
                 Открыть (.json)
               </button>
               <input
@@ -228,6 +299,7 @@ export function App() {
                 disabled={isResetting}
                 onClick={() => fileInputRef.current?.click()}
               >
+                <Upload size={14} />
                 Импорт данных
               </button>
               <input
@@ -256,12 +328,26 @@ export function App() {
             <InspectorPanel />
           </div>
 
-          <section className={styles.previewArea}>
+          <div
+            className={styles.previewResizer}
+            onMouseDown={handlePreviewResizeStart}
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Изменить высоту панели предпросмотра"
+            title="Потяните, чтобы изменить высоту панели"
+          />
+
+          <section
+            className={styles.previewArea}
+            style={{ height: previewHeight }}
+          >
             <PreviewPanel />
           </section>
         </>
-      ) : (
+      ) : activeView === "ontology" ? (
         <OntologyExplorer />
+      ) : (
+        <OpfsExplorer />
       )}
 
       {isNewProjectDialogOpen && (
