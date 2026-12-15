@@ -15,13 +15,22 @@ import {
   PipelineMemento,
 } from "@/engine/memento";
 import { getNodeDefinition, isRegisteredKind } from "@/engine/nodes";
+import {
+  applyParamsToNodeData,
+  resolveCustomNodeParams,
+} from "@/engine/nodes/custom-node";
 import type {
   CleanNodeData,
+  CustomNodeData,
   FilterNodeData,
   NodeKind,
   PipelineNodeData,
   SourceNodeData,
 } from "@/engine/types";
+import {
+  buildCustomNodeDataFromTemplate,
+  type CustomNodeTemplate,
+} from "./use-custom-nodes-store";
 import {
   getDataSetService,
   getExportService,
@@ -117,6 +126,12 @@ export interface PipelineStore {
     position?: { x: number; y: number },
     sourceNodeId?: string,
   ) => Promise<void>;
+  addCustomNodeFromTemplate: (
+    template: CustomNodeTemplate,
+    position?: { x: number; y: number },
+    sourceNodeId?: string,
+  ) => Promise<void>;
+  unpackCustomNode: (nodeId: string) => void;
   updateNodeData: (
     nodeId: string,
     updater: (data: PipelineNodeData) => PipelineNodeData,
@@ -619,6 +634,156 @@ export const createPipelineStore = (
           error: null,
         });
       }
+    },
+
+    addCustomNodeFromTemplate: async (template, position, sourceNodeId) => {
+      historyCaretaker.save(createCurrentMemento(get()));
+      set({
+        canUndo: historyCaretaker.canUndo,
+        canRedo: historyCaretaker.canRedo,
+      });
+      const nodes = get().nodes;
+      const sourceNode = sourceNodeId
+        ? nodes.find((n) => n.id === sourceNodeId)
+        : undefined;
+
+      const nodePosition =
+        position ??
+        (sourceNode
+          ? { x: sourceNode.position.x + 260, y: sourceNode.position.y }
+          : { x: 120 + nodes.length * 60, y: 160 });
+
+      const newNode: PipelineNode = {
+        id: `customNode-${crypto.randomUUID()}`,
+        type: "customNode",
+        position: nodePosition,
+        data: buildCustomNodeDataFromTemplate(template),
+      };
+
+      const nextNodes = [...nodes, newNode];
+      let nextEdges = get().edges;
+      if (sourceNode) {
+        const parentDef = getNodeDefinition(sourceNode.data.kind);
+        const sourceHandle = parentDef.outputs[0] ?? null;
+        if (sourceHandle) {
+          nextEdges = addEdge(
+            {
+              source: sourceNode.id,
+              target: newNode.id,
+              sourceHandle,
+              targetHandle: "in",
+            },
+            nextEdges,
+          );
+        }
+      }
+
+      set({ nodes: nextNodes, edges: nextEdges });
+      if (sourceNode) {
+        await get().selectNode(newNode.id);
+      } else {
+        cancelScheduledRefresh();
+        previewRequestId += 1;
+        set({
+          selectedNodeId: newNode.id,
+          previewRows: [],
+          previewSchema: [],
+          previewSql: null,
+          previewOutput: "out",
+          inputSchemas: {},
+          isLoadingPreview: false,
+          error: null,
+        });
+      }
+    },
+
+    unpackCustomNode: (nodeId) => {
+      const currentState = get();
+      const target = currentState.nodes.find((n) => n.id === nodeId);
+      if (!target || target.data.kind !== "customNode") {
+        return;
+      }
+      const customData: CustomNodeData = target.data;
+      if (customData.nodes.length === 0) {
+        return;
+      }
+
+      const historyFlags = recordHistorySnapshot(currentState);
+      const resolvedParams = resolveCustomNodeParams(customData);
+      const ts = Date.now();
+      const idMap = new Map<string, string>();
+
+      const unpackedNodes: PipelineNode[] = customData.nodes.map((sub, idx) => {
+        const newId = `${sub.data.kind}-${ts}-${idx}`;
+        idMap.set(sub.id, newId);
+        const substituted = applyParamsToNodeData(sub.data, resolvedParams);
+        return {
+          id: newId,
+          type: substituted.kind,
+          position: {
+            x: target.position.x + idx * 240,
+            y: target.position.y,
+          },
+          data: structuredClone(substituted),
+        };
+      });
+
+      const entryNewId =
+        idMap.get(customData.entryNodeId) ?? unpackedNodes[0].id;
+      const exitNewId =
+        idMap.get(customData.exitNodeId) ??
+        unpackedNodes[unpackedNodes.length - 1].id;
+
+      const internalEdges: Edge[] = customData.edges
+        .filter((e) => idMap.has(e.source) && idMap.has(e.target))
+        .map((e, idx) => ({
+          id: `edge-unpack-${ts}-${idx}`,
+          source: idMap.get(e.source)!,
+          target: idMap.get(e.target)!,
+          ...(e.sourceHandle !== undefined
+            ? { sourceHandle: e.sourceHandle }
+            : {}),
+          ...(e.targetHandle !== undefined
+            ? { targetHandle: e.targetHandle }
+            : {}),
+        }));
+
+      const rewiredEdges: Edge[] = currentState.edges.map((e) => {
+        if (e.target === nodeId) {
+          const entryNode = unpackedNodes.find((n) => n.id === entryNewId)!;
+          const entryDef = getNodeDefinition(entryNode.data.kind);
+          return {
+            ...e,
+            target: entryNewId,
+            targetHandle: entryDef.inputs[0] ?? "in",
+          };
+        }
+        if (e.source === nodeId) {
+          const exitNode = unpackedNodes.find((n) => n.id === exitNewId)!;
+          const exitDef = getNodeDefinition(exitNode.data.kind);
+          return {
+            ...e,
+            source: exitNewId,
+            sourceHandle:
+              customData.exitOutputHandle ?? exitDef.outputs[0] ?? "out",
+          };
+        }
+        return e;
+      });
+
+      const nextNodes = [
+        ...currentState.nodes.filter((n) => n.id !== nodeId),
+        ...unpackedNodes,
+      ];
+      const nextEdges = [...rewiredEdges, ...internalEdges];
+
+      set({
+        nodes: nextNodes,
+        edges: nextEdges,
+        selectedNodeId: exitNewId,
+        ...historyFlags,
+      });
+      void get().selectNode(exitNewId);
     },
 
     updateNodeData: (nodeId, updater) => {

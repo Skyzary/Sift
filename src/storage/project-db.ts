@@ -1,5 +1,23 @@
 import Dexie, { type Table } from "dexie";
 import type { SerializedGraph } from "@/engine/graph-schema";
+import type {
+  CustomNodeParam,
+  CustomNodeSubgraphEdge,
+  CustomNodeSubgraphNode,
+} from "@/engine/types";
+
+export interface CustomNodeTemplateRecord {
+  id: string;
+  name: string;
+  description: string;
+  params: CustomNodeParam[];
+  nodes: CustomNodeSubgraphNode[];
+  edges: CustomNodeSubgraphEdge[];
+  entryNodeId: string;
+  exitNodeId: string;
+  exitOutputHandle?: string;
+  updatedAt: number;
+}
 
 export interface StoredGraphRecord {
   id: string;
@@ -34,6 +52,7 @@ export class SiftDB extends Dexie {
   graphs!: Table<StoredGraphRecord, string>;
   auditLog!: Table<AuditLogEntry, number>;
   manualLinks!: Table<ManualLinkRecord, number>;
+  customNodeTemplates!: Table<CustomNodeTemplateRecord, string>;
 
   constructor() {
     super("sift-db");
@@ -50,6 +69,13 @@ export class SiftDB extends Dexie {
       auditLog: "++id, timestamp, typeName, primaryKey, [typeName+primaryKey]",
       manualLinks:
         "++id, sourceType, sourcePk, targetType, targetPk, [sourceType+sourcePk], [targetType+targetPk]",
+    });
+    this.version(4).stores({
+      graphs: "id",
+      auditLog: "++id, timestamp, typeName, primaryKey, [typeName+primaryKey]",
+      manualLinks:
+        "++id, sourceType, sourcePk, targetType, targetPk, [sourceType+sourcePk], [targetType+targetPk]",
+      customNodeTemplates: "id, name, updatedAt",
     });
   }
 

@@ -336,6 +336,37 @@ export interface LinkTypeNodeData extends Record<string, unknown> {
   targetKey: string;
 }
 
+export interface CustomNodeParam {
+  name: string;
+  defaultValue: string;
+}
+
+export interface CustomNodeSubgraphNode {
+  id: string;
+  data: PipelineNodeData;
+}
+
+export interface CustomNodeSubgraphEdge {
+  source: string;
+  target: string;
+  sourceHandle?: string | null;
+  targetHandle?: string | null;
+}
+
+export interface CustomNodeData extends Record<string, unknown> {
+  kind: "customNode";
+  label: string;
+  templateName: string;
+  description: string;
+  params: CustomNodeParam[];
+  paramValues: Record<string, string>;
+  nodes: CustomNodeSubgraphNode[];
+  edges: CustomNodeSubgraphEdge[];
+  entryNodeId: string;
+  exitNodeId: string;
+  exitOutputHandle?: string;
+}
+
 export type PipelineNodeData =
   | SourceNodeData
   | FilterNodeData
@@ -358,7 +389,8 @@ export type PipelineNodeData =
   | CustomJsNodeData
   | HealthCheckNodeData
   | ObjectTypeNodeData
-  | LinkTypeNodeData;
+  | LinkTypeNodeData
+  | CustomNodeData;
 
 export interface GraphNode {
   id: string;

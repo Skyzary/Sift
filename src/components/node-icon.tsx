@@ -14,6 +14,7 @@ import {
   Layers,
   Link2,
   MapPin,
+  Puzzle,
   Rows3,
   ShieldCheck,
   Sigma,
@@ -48,6 +49,7 @@ const ICON_BY_KIND: Record<NodeKind, LucideIcon> = {
   healthCheck: ShieldCheck,
   objectType: Box,
   linkType: Link2,
+  customNode: Puzzle,
 };
 
 export function NodeIcon({
