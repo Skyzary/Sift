@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   ChevronDown,
+  Code2,
   Download,
   FilePlus2,
   FolderKanban,
@@ -24,6 +25,7 @@ import {
   Upload,
   Workflow,
 } from "lucide-react";
+import DslEditorPanel from "@/components/dsl-editor/dsl-editor-panel";
 import InspectorPanel from "@/components/inspector-panel/inspector-panel";
 import OntologyExplorer from "@/components/ontology-explorer/ontology-explorer";
 import { OpfsExplorer } from "@/components/opfs-explorer/opfs-explorer";
@@ -58,6 +60,9 @@ export function App() {
   const setActiveView = useUiStore((s) => s.setActiveView);
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
+  const isDslOpen = useUiStore((s) => s.isDslOpen);
+  const setDslOpen = useUiStore((s) => s.setDslOpen);
+  const toggleDslOpen = useUiStore((s) => s.toggleDslOpen);
 
   const importSourceFile = usePipelineStore((s) => s.importSourceFile);
   const restoreProject = usePipelineStore((s) => s.restoreProject);
@@ -293,6 +298,21 @@ export function App() {
             </div>
           )}
 
+          {activeView === "pipeline" && (
+            <button
+              type="button"
+              className={`${styles.secondaryButton} ${
+                isDslOpen ? styles.secondaryButtonActive : ""
+              }`}
+              aria-pressed={isDslOpen}
+              onClick={toggleDslOpen}
+              title="Открыть или скрыть редактор Sift DSL"
+            >
+              <Code2 size={14} />
+              DSL
+            </button>
+          )}
+
           {activeView !== "files" && (
             <button
               type="button"
@@ -446,6 +466,9 @@ export function App() {
       {activeView === "pipeline" ? (
         <>
           <div className={styles.workspace}>
+            {isDslOpen && (
+              <DslEditorPanel onClose={() => setDslOpen(false)} />
+            )}
             <main className={styles.canvasArea}>
               <PipelineCanvas
                 onImportClick={() => fileInputRef.current?.click()}
