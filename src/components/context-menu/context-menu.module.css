@@ -114,6 +114,32 @@
   background: var(--color-bg-hover);
 }
 
+.templateRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.templateDeleteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-subtle);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.templateDeleteBtn:hover {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
 .itemIcon {
   width: 28px;
   height: 28px;
