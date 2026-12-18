@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   ChevronDown,
+  Code2,
   Download,
   FilePlus2,
   FolderKanban,
@@ -24,12 +25,14 @@ import {
   Upload,
   Workflow,
 } from "lucide-react";
+import DslEditorPanel from "@/components/dsl-editor/dsl-editor-panel";
 import InspectorPanel from "@/components/inspector-panel/inspector-panel";
 import OntologyExplorer from "@/components/ontology-explorer/ontology-explorer";
 import { OpfsExplorer } from "@/components/opfs-explorer/opfs-explorer";
 import PipelineCanvas from "@/components/pipeline-canvas/pipeline-canvas";
 import PreviewPanel from "@/components/preview-panel/preview-panel";
 import { startAutosave } from "@/store/persistence";
+import { useCustomNodesStore } from "@/store/use-custom-nodes-store";
 import { useOntologyStore } from "@/store/use-ontology-store";
 import { usePipelineStore } from "@/store/use-pipeline-store";
 import { useUiStore, type AppView } from "@/store/use-ui-store";
@@ -57,6 +60,9 @@ export function App() {
   const setActiveView = useUiStore((s) => s.setActiveView);
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
+  const isDslOpen = useUiStore((s) => s.isDslOpen);
+  const setDslOpen = useUiStore((s) => s.setDslOpen);
+  const toggleDslOpen = useUiStore((s) => s.toggleDslOpen);
 
   const importSourceFile = usePipelineStore((s) => s.importSourceFile);
   const restoreProject = usePipelineStore((s) => s.restoreProject);
@@ -102,6 +108,7 @@ export function App() {
   );
 
   const loadOntology = useOntologyStore((s) => s.loadOntology);
+  const loadCustomTemplates = useCustomNodesStore((s) => s.loadTemplates);
   const isOntologyEmpty = useOntologyStore((s) => s.nodes.length === 0);
   const autoLayoutOntology = useOntologyStore((s) => s.autoLayout);
   const clearOntologyGraph = useOntologyStore((s) => s.clearGraph);
@@ -120,6 +127,7 @@ export function App() {
       return;
     }
     hasRestoredRef.current = true;
+    void loadCustomTemplates();
     void restoreProject()
       .then((ok) => {
         if (ok) {
@@ -129,7 +137,7 @@ export function App() {
       .catch(() => {
         // Error is already captured in store state; skip autosave to avoid overwriting stored graph.
       });
-  }, [restoreProject]);
+  }, [restoreProject, loadCustomTemplates]);
 
   const handleSwitchView = (view: AppView) => {
     setActiveView(view);
@@ -290,6 +298,21 @@ export function App() {
             </div>
           )}
 
+          {activeView === "pipeline" && (
+            <button
+              type="button"
+              className={`${styles.secondaryButton} ${
+                isDslOpen ? styles.secondaryButtonActive : ""
+              }`}
+              aria-pressed={isDslOpen}
+              onClick={toggleDslOpen}
+              title="Открыть или скрыть редактор Sift DSL"
+            >
+              <Code2 size={14} />
+              DSL
+            </button>
+          )}
+
           {activeView !== "files" && (
             <button
               type="button"
@@ -443,6 +466,9 @@ export function App() {
       {activeView === "pipeline" ? (
         <>
           <div className={styles.workspace}>
+            {isDslOpen && (
+              <DslEditorPanel onClose={() => setDslOpen(false)} />
+            )}
             <main className={styles.canvasArea}>
               <PipelineCanvas
                 onImportClick={() => fileInputRef.current?.click()}

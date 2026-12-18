@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated Sift DSL parser (built via pnpm run build:dsl)
+src/dsl/parser/generated-parser.js
