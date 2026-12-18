@@ -3,6 +3,7 @@ import { aggregateNodeDef } from "./aggregate";
 import { castNodeDef } from "./cast";
 import { cleanNodeDef } from "./clean";
 import { customJsNodeDef } from "./custom-js";
+import { customNodeDef } from "./custom-node";
 import { customSqlNodeDef } from "./custom-sql";
 import { deduplicateNodeDef } from "./deduplicate";
 import { filterNodeDef } from "./filter";
@@ -60,6 +61,7 @@ export const NODE_REGISTRY: NodeRegistry = {
   healthCheck: healthCheckNodeDef,
   objectType: objectTypeNodeDef,
   linkType: linkTypeNodeDef,
+  customNode: customNodeDef,
 };
 
 export function getNodeDefinition<K extends NodeKind>(

@@ -91,68 +91,234 @@ const JoinKeyPairSchema = z.object({
   right: z.string(),
 });
 
-export const PipelineNodeDataSchema = z.discriminatedUnion("kind", [
+const WindowFnSchema = z.enum([
+  "ROW_NUMBER",
+  "RANK",
+  "DENSE_RANK",
+  "LAG",
+  "LEAD",
+  "CUMULATIVE_SUM",
+  "MOVING_AVG",
+]);
+
+const WindowOrderSpecSchema = z.object({
+  id: z.string(),
+  column: z.string(),
+  dir: z.enum(["ASC", "DESC"]),
+});
+
+const WindowFunctionSpecSchema = z.object({
+  id: z.string(),
+  fn: WindowFnSchema,
+  column: z.string(),
+  offset: z.number(),
+  alias: z.string(),
+});
+
+const PivotAggregateSchema = z.enum(["SUM", "AVG", "MIN", "MAX", "COUNT"]);
+
+const JsonOperationSchema = z.object({
+  id: z.string(),
+  op: z.enum(["json_extract", "unnest", "struct_flatten"]),
+  column: z.string(),
+  path: z.string(),
+  alias: z.string(),
+});
+
+const TimeSeriesOpSchema = z.enum([
+  "resample",
+  "moving_average",
+  "delta",
+  "fill_forward",
+]);
+
+const TimeIntervalSchema = z.enum([
+  "1 minute",
+  "5 minutes",
+  "15 minutes",
+  "1 hour",
+  "1 day",
+  "1 week",
+  "1 month",
+]);
+
+const FuzzyAlgorithmSchema = z.enum(["jaro_winkler", "levenshtein"]);
+
+const GeoOperationSchema = z.enum([
+  "distance",
+  "radius_filter",
+  "bbox_filter",
+]);
+
+const HealthRuleSchema = z.object({
+  id: z.string(),
+  column: z.string(),
+  rule: z.enum(["not_null", "unique", "regex", "range", "one_of"]),
+  pattern: z.string(),
+  min: z.string(),
+  max: z.string(),
+  values: z.string(),
+});
+
+const CustomNodeParamSchema = z.object({
+  name: z.string(),
+  defaultValue: z.string(),
+});
+
+const CustomNodeSubgraphEdgeSchema = z.object({
+  source: z.string(),
+  target: z.string(),
+  sourceHandle: z.string().nullable().optional(),
+  targetHandle: z.string().nullable().optional(),
+});
+
+const NodeBaseFields = {
+  label: z.string(),
+  color: z.string().optional(),
+};
+
+export const PipelineNodeDataSchema: z.ZodType<PipelineNodeData> = z.lazy(() =>
+  z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("source"),
-    label: z.string(),
+    ...NodeBaseFields,
     fileName: z.string().min(1),
   }),
   z.object({
     kind: z.literal("filter"),
-    label: z.string(),
+    ...NodeBaseFields,
     combinator: z.enum(["AND", "OR"]),
     conditions: z.array(FilterConditionSchema),
   }),
   z.object({
     kind: z.literal("clean"),
-    label: z.string(),
+    ...NodeBaseFields,
     rules: z.array(CleanRuleSchema),
   }),
   z.object({
     kind: z.literal("select"),
-    label: z.string(),
+    ...NodeBaseFields,
     mode: z.enum(["keep", "drop"]),
     columns: z.array(z.string()),
     renames: z.array(SelectRenameSchema),
   }),
   z.object({
     kind: z.literal("cast"),
-    label: z.string(),
+    ...NodeBaseFields,
     casts: z.array(CastRuleSchema),
   }),
   z.object({
     kind: z.literal("formula"),
-    label: z.string(),
+    ...NodeBaseFields,
     fields: z.array(FormulaFieldSchema),
   }),
   z.object({
     kind: z.literal("deduplicate"),
-    label: z.string(),
+    ...NodeBaseFields,
     keys: z.array(z.string()),
     orderBy: z.string(),
     orderDir: z.enum(["ASC", "DESC"]),
   }),
   z.object({
     kind: z.literal("aggregate"),
-    label: z.string(),
+    ...NodeBaseFields,
     groupBy: z.array(z.string()),
     aggregations: z.array(AggregationSpecSchema),
   }),
   z.object({
     kind: z.literal("join"),
-    label: z.string(),
+    ...NodeBaseFields,
     joinType: JoinTypeSchema,
     keys: z.array(JoinKeyPairSchema),
     rightSuffix: z.string(),
   }),
   z.object({
     kind: z.literal("union"),
-    label: z.string(),
+    ...NodeBaseFields,
     distinct: z.boolean(),
   }),
   z.object({
+    kind: z.literal("fuzzy"),
+    ...NodeBaseFields,
+    leftColumn: z.string(),
+    rightColumn: z.string(),
+    algorithm: FuzzyAlgorithmSchema,
+    threshold: z.number(),
+    keepBestOnly: z.boolean(),
+    rightSuffix: z.string(),
+  }),
+  z.object({
+    kind: z.literal("window"),
+    ...NodeBaseFields,
+    partitionBy: z.array(z.string()),
+    orderBy: z.array(WindowOrderSpecSchema),
+    functions: z.array(WindowFunctionSpecSchema),
+  }),
+  z.object({
+    kind: z.literal("pivot"),
+    ...NodeBaseFields,
+    onColumn: z.string(),
+    valueColumn: z.string(),
+    aggregate: PivotAggregateSchema,
+    groupBy: z.array(z.string()),
+  }),
+  z.object({
+    kind: z.literal("unpivot"),
+    ...NodeBaseFields,
+    columns: z.array(z.string()),
+    nameColumn: z.string(),
+    valueColumn: z.string(),
+    castToVarchar: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("json"),
+    ...NodeBaseFields,
+    operations: z.array(JsonOperationSchema),
+  }),
+  z.object({
+    kind: z.literal("timeseries"),
+    ...NodeBaseFields,
+    operation: TimeSeriesOpSchema,
+    timeColumn: z.string(),
+    valueColumns: z.array(z.string()),
+    partitionBy: z.array(z.string()),
+    interval: TimeIntervalSchema,
+    aggregate: PivotAggregateSchema,
+    windowSize: z.number(),
+  }),
+  z.object({
+    kind: z.literal("geo"),
+    ...NodeBaseFields,
+    operation: GeoOperationSchema,
+    latColumn: z.string(),
+    lonColumn: z.string(),
+    refLat: z.number(),
+    refLon: z.number(),
+    radiusKm: z.number(),
+    minLat: z.number(),
+    maxLat: z.number(),
+    minLon: z.number(),
+    maxLon: z.number(),
+    alias: z.string(),
+  }),
+  z.object({
+    kind: z.literal("customSql"),
+    ...NodeBaseFields,
+    sql: z.string(),
+  }),
+  z.object({
+    kind: z.literal("customJs"),
+    ...NodeBaseFields,
+    code: z.string(),
+  }),
+  z.object({
+    kind: z.literal("healthCheck"),
+    ...NodeBaseFields,
+    rules: z.array(HealthRuleSchema),
+  }),
+  z.object({
     kind: z.literal("objectType"),
-    label: z.string(),
+    ...NodeBaseFields,
     name: z.string(),
     primaryKey: z.string(),
     titleColumn: z.string(),
@@ -168,14 +334,33 @@ export const PipelineNodeDataSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("linkType"),
-    label: z.string(),
+    ...NodeBaseFields,
     name: z.string(),
     sourceObjectType: z.string(),
     sourceKey: z.string(),
     targetObjectType: z.string(),
     targetKey: z.string(),
   }),
-]);
+  z.object({
+    kind: z.literal("customNode"),
+    ...NodeBaseFields,
+    templateName: z.string(),
+    description: z.string(),
+    params: z.array(CustomNodeParamSchema),
+    paramValues: z.record(z.string(), z.string()),
+    nodes: z.array(
+      z.object({
+        id: z.string(),
+        data: PipelineNodeDataSchema,
+      }),
+    ),
+    edges: z.array(CustomNodeSubgraphEdgeSchema),
+    entryNodeId: z.string(),
+    exitNodeId: z.string(),
+    exitOutputHandle: z.string().optional(),
+  }),
+]),
+);
 
 export const SerializedNodeSchema = z
   .object({

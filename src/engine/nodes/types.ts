@@ -5,7 +5,8 @@ export type NodeCategory =
   | "Базовые"
   | "Объединение"
   | "Продвинутые"
-  | "Онтология";
+  | "Онтология"
+  | "Кастомные";
 
 export interface CompileContext {
   cteName: string;
