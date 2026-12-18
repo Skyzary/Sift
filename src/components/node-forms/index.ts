@@ -5,6 +5,7 @@ import { AggregateForm } from "./aggregate-form";
 import { CastForm } from "./cast-form";
 import { CleanForm } from "./clean-form";
 import { CustomJsForm } from "./custom-js-form";
+import { CustomNodeForm } from "./custom-node-form";
 import { CustomSqlForm } from "./custom-sql-form";
 import { DeduplicateForm } from "./deduplicate-form";
 import { FilterForm } from "./filter-form";
@@ -57,4 +58,5 @@ export const FORM_REGISTRY: FormRegistry = {
   healthCheck: HealthCheckForm,
   objectType: ObjectTypeForm,
   linkType: LinkTypeForm,
+  customNode: CustomNodeForm,
 };

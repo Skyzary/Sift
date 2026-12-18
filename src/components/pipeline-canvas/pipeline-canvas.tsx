@@ -25,10 +25,12 @@ import {
 import { X } from "lucide-react";
 import "@xyflow/react/dist/style.css";
 import ContextMenu from "@/components/context-menu/context-menu";
+import SaveCustomNodeModal from "@/components/custom-node-modal/save-custom-node-modal";
 import PipelineNodeCard from "@/components/pipeline-node/pipeline-node";
 import { SignalEdge } from "@/components/signal-edge/signal-edge";
 import SourceNode from "@/components/source-node/source-node";
 import { getAllNodeDefinitions } from "@/store/node-meta";
+import { useCustomNodesStore } from "@/store/use-custom-nodes-store";
 import {
   isValidPipelineConnection,
   usePipelineStore,
@@ -140,10 +142,19 @@ interface PipelineCanvasProps {
 function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [saveCustomNodes, setSaveCustomNodes] = useState<PipelineNode[] | null>(
+    null,
+  );
   const nodes = usePipelineStore((s) => s.nodes);
   const edges = usePipelineStore((s) => s.edges);
   const groups = usePipelineStore((s) => s.groups);
   const nodeClipboard = usePipelineStore((s) => s.nodeClipboard);
+  const addCustomNodeFromTemplate = usePipelineStore(
+    (s) => s.addCustomNodeFromTemplate,
+  );
+  const customTemplates = useCustomNodesStore((s) => s.templates);
+  const saveCustomTemplate = useCustomNodesStore((s) => s.saveTemplate);
+  const removeCustomTemplate = useCustomNodesStore((s) => s.removeTemplate);
   const copyNodes = usePipelineStore((s) => s.copyNodes);
   const cutNodes = usePipelineStore((s) => s.cutNodes);
   const pasteNodes = usePipelineStore((s) => s.pasteNodes);
@@ -456,6 +467,43 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
           canGroup={
             Boolean(menu.sourceNodeId) || menu.selectedNodeIds.length >= 2
           }
+          canSaveAsCustom={(() => {
+            const ids =
+              menu.selectedNodeIds.length > 0
+                ? menu.selectedNodeIds
+                : menu.sourceNodeId
+                  ? [menu.sourceNodeId]
+                  : [];
+            if (ids.length === 0) return false;
+            const picked = nodes.filter((n) => ids.includes(n.id));
+            return (
+              picked.length > 0 &&
+              picked.every((n) => n.data.kind !== "source")
+            );
+          })()}
+          customTemplates={customTemplates}
+          onSaveAsCustom={() => {
+            const ids =
+              menu.selectedNodeIds.length > 0
+                ? menu.selectedNodeIds
+                : menu.sourceNodeId
+                  ? [menu.sourceNodeId]
+                  : [];
+            const picked = nodes.filter(
+              (n) => ids.includes(n.id) && n.data.kind !== "source",
+            );
+            if (picked.length > 0) {
+              setSaveCustomNodes(picked);
+            }
+          }}
+          onSelectCustomTemplate={(tpl) =>
+            void addCustomNodeFromTemplate(
+              tpl,
+              menu.sourceNodeId ? undefined : menu.flowPosition,
+              menu.sourceNodeId,
+            )
+          }
+          onRemoveCustomTemplate={(id) => void removeCustomTemplate(id)}
           activeGroupId={
             menu.sourceNodeId
               ? (groups.find((g) => g.nodeIds.includes(menu.sourceNodeId!))
@@ -511,6 +559,17 @@ function PipelineCanvasInner({ onImportClick }: PipelineCanvasProps) {
             )
           }
           onClose={() => setMenu(null)}
+        />
+      )}
+
+      {saveCustomNodes && (
+        <SaveCustomNodeModal
+          selectedNodes={saveCustomNodes}
+          edges={edges}
+          onSave={async (tpl) => {
+            await saveCustomTemplate(tpl);
+          }}
+          onClose={() => setSaveCustomNodes(null)}
         />
       )}
 

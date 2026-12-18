@@ -30,6 +30,7 @@ import { OpfsExplorer } from "@/components/opfs-explorer/opfs-explorer";
 import PipelineCanvas from "@/components/pipeline-canvas/pipeline-canvas";
 import PreviewPanel from "@/components/preview-panel/preview-panel";
 import { startAutosave } from "@/store/persistence";
+import { useCustomNodesStore } from "@/store/use-custom-nodes-store";
 import { useOntologyStore } from "@/store/use-ontology-store";
 import { usePipelineStore } from "@/store/use-pipeline-store";
 import { useUiStore, type AppView } from "@/store/use-ui-store";
@@ -102,6 +103,7 @@ export function App() {
   );
 
   const loadOntology = useOntologyStore((s) => s.loadOntology);
+  const loadCustomTemplates = useCustomNodesStore((s) => s.loadTemplates);
   const isOntologyEmpty = useOntologyStore((s) => s.nodes.length === 0);
   const autoLayoutOntology = useOntologyStore((s) => s.autoLayout);
   const clearOntologyGraph = useOntologyStore((s) => s.clearGraph);
@@ -120,6 +122,7 @@ export function App() {
       return;
     }
     hasRestoredRef.current = true;
+    void loadCustomTemplates();
     void restoreProject()
       .then((ok) => {
         if (ok) {
@@ -129,7 +132,7 @@ export function App() {
       .catch(() => {
         // Error is already captured in store state; skip autosave to avoid overwriting stored graph.
       });
-  }, [restoreProject]);
+  }, [restoreProject, loadCustomTemplates]);
 
   const handleSwitchView = (view: AppView) => {
     setActiveView(view);
