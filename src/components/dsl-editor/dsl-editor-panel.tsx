@@ -20,12 +20,14 @@ import {
 import {
   AlertCircle,
   BookOpen,
+  Bug,
   CheckCircle2,
   Code2,
   Copy,
   Maximize2,
   Minimize2,
   RefreshCw,
+  Sparkles,
   X,
 } from "lucide-react";
 import {
@@ -33,12 +35,14 @@ import {
   serializeGraphToDsl,
   type DslDiagnostic,
 } from "@/dsl";
+import type { DslGenerationMode } from "@/services/gemini-dsl-prompt";
 import { useCustomNodesStore } from "@/store/use-custom-nodes-store";
 import {
   usePipelineStore,
   type PipelineNode,
 } from "@/store/use-pipeline-store";
 import type { Edge } from "@xyflow/react";
+import DslAiGenerator from "./dsl-ai-generator";
 import DslDocsModal from "./dsl-docs-modal";
 import {
   createSiftCompletionSource,
@@ -120,6 +124,8 @@ export function DslEditorPanel({ onClose }: DslEditorPanelProps) {
   const [diagnostics, setLocalDiagnostics] = useState<DslDiagnostic[]>([]);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDocsOpen, setIsDocsOpen] = useState(false);
+  const [isAiOpen, setIsAiOpen] = useState(false);
+  const [autoDebugTrigger, setAutoDebugTrigger] = useState(0);
   const [copied, setCopied] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -379,6 +385,56 @@ export function DslEditorPanel({ onClose }: DslEditorPanelProps) {
     view.focus();
   };
 
+  const replaceEditorDocumentAndSync = useCallback(
+    (nextText: string) => {
+      const view = viewRef.current;
+      if (!view) return;
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      isExternalUpdateRef.current = true;
+      try {
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: nextText },
+          selection: { anchor: nextText.length },
+          scrollIntoView: true,
+        });
+      } finally {
+        isExternalUpdateRef.current = false;
+      }
+      compileAndSyncToCanvas(nextText);
+    },
+    [compileAndSyncToCanvas],
+  );
+
+  const handleApplyGeneratedDsl = useCallback(
+    (generatedDsl: string, mode: DslGenerationMode) => {
+      const view = viewRef.current;
+      if (!view) return;
+      if (mode === "append") {
+        const currentText = view.state.doc.toString();
+        const prefix =
+          currentText.trim().length === 0
+            ? ""
+            : currentText.endsWith("\n\n")
+              ? ""
+              : currentText.endsWith("\n")
+                ? "\n"
+                : "\n\n";
+        replaceEditorDocumentAndSync(`${currentText}${prefix}${generatedDsl}`);
+      } else {
+        replaceEditorDocumentAndSync(generatedDsl);
+      }
+    },
+    [replaceEditorDocumentAndSync],
+  );
+
+  const getCurrentDsl = useCallback(
+    () => viewRef.current?.state.doc.toString() ?? "",
+    [],
+  );
+
   return (
     <aside
       className={`${styles.panel} ${isExpanded ? styles.panelExpanded : ""}`}
@@ -405,6 +461,18 @@ export function DslEditorPanel({ onClose }: DslEditorPanelProps) {
         </div>
 
         <div className={styles.toolbar}>
+          <button
+            type="button"
+            className={`${styles.aiButton} ${
+              isAiOpen ? styles.aiButtonActive : ""
+            }`}
+            aria-pressed={isAiOpen}
+            onClick={() => setIsAiOpen((v) => !v)}
+            title="Сгенерировать DSL с помощью Gemini API"
+          >
+            <Sparkles size={12} />
+            AI
+          </button>
           <button
             type="button"
             className={styles.helpButton}
@@ -453,6 +521,15 @@ export function DslEditorPanel({ onClose }: DslEditorPanelProps) {
         </div>
       </div>
 
+      {isAiOpen && (
+        <DslAiGenerator
+          getCurrentDsl={getCurrentDsl}
+          onApplyDsl={handleApplyGeneratedDsl}
+          onRestoreDsl={replaceEditorDocumentAndSync}
+          autoDebugTrigger={autoDebugTrigger}
+        />
+      )}
+
       <div ref={containerRef} className={styles.editorContainer} />
 
       {diagnostics.length > 0 && (
@@ -461,6 +538,23 @@ export function DslEditorPanel({ onClose }: DslEditorPanelProps) {
           role="status"
           aria-live="polite"
         >
+          <div className={styles.diagnosticsHeader}>
+            <span className={styles.diagnosticsTitle}>
+              Ошибки DSL ({diagnostics.length})
+            </span>
+            <button
+              type="button"
+              className={styles.aiFixButton}
+              onClick={() => {
+                setIsAiOpen(true);
+                setAutoDebugTrigger((n) => n + 1);
+              }}
+              title="Автоматически исправить ошибки DSL с помощью Gemini"
+            >
+              <Bug size={11} />
+              Исправить с ИИ
+            </button>
+          </div>
           {diagnostics.map((diag, idx) => (
             <button
               key={`${diag.line}:${diag.column}:${idx}`}
