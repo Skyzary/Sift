@@ -43,14 +43,18 @@ if (typeof document !== "undefined") {
 interface UiStore {
   activeView: AppView;
   theme: AppTheme;
+  isDslOpen: boolean;
   setActiveView: (view: AppView) => void;
   setTheme: (theme: AppTheme) => void;
   toggleTheme: () => void;
+  setDslOpen: (open: boolean) => void;
+  toggleDslOpen: () => void;
 }
 
 export const useUiStore = create<UiStore>((set, get) => ({
   activeView: "pipeline",
   theme: initialTheme,
+  isDslOpen: false,
   setActiveView: (activeView) => set({ activeView }),
   setTheme: (theme) => {
     applyThemeToDocument(theme);
@@ -61,6 +65,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
     applyThemeToDocument(next);
     set({ theme: next });
   },
+  setDslOpen: (isDslOpen) => set({ isDslOpen }),
+  toggleDslOpen: () => set((state) => ({ isDslOpen: !state.isDslOpen })),
 }));
 
 export default useUiStore;

@@ -146,6 +146,7 @@ export interface PipelineStore {
   importProjectFile: (text: string) => Promise<void>;
   newProject: () => Promise<boolean>;
   autoLayout: () => void;
+  applyDslGraph: (nodes: PipelineNode[], edges: Edge[]) => void;
   updatePreviewCell: (
     rowIndex: number,
     columnName: string,
@@ -1269,6 +1270,44 @@ export const createPipelineStore = (
       }
       const historyFlags = recordHistorySnapshot(get());
       set({ nodes: nextNodes, layoutVersion: layoutVersion + 1, ...historyFlags });
+    },
+
+    applyDslGraph: (nextNodes, nextEdges) => {
+      const currentState = get();
+      const historyFlags = recordHistorySnapshot(currentState);
+      const prevSelected = currentState.selectedNodeId
+        ? currentState.nodes.find((n) => n.id === currentState.selectedNodeId)
+        : undefined;
+
+      let nextSelectedId: string | null = null;
+      if (prevSelected) {
+        const matched =
+          nextNodes.find((n) => n.id === prevSelected.id) ??
+          nextNodes.find(
+            (n) =>
+              n.data.kind === prevSelected.data.kind &&
+              n.data.label === prevSelected.data.label,
+          );
+        nextSelectedId = matched?.id ?? null;
+      }
+
+      if (!nextSelectedId && currentState.selectedNodeId !== null) {
+        cancelScheduledRefresh();
+        previewRequestId += 1;
+      }
+
+      set({
+        nodes: nextNodes,
+        edges: nextEdges,
+        ...historyFlags,
+        ...(nextSelectedId
+          ? { selectedNodeId: nextSelectedId }
+          : EMPTY_PREVIEW_STATE),
+      });
+
+      if (nextSelectedId) {
+        schedulePreviewRefresh(nextSelectedId, (id) => get().selectNode(id));
+      }
     },
 
     updatePreviewCell: (rowIndex, columnName, value) => {
